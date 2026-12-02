@@ -13,6 +13,7 @@ public enum DockLayoutError: LocalizedError, Equatable {
     case nameTaken(existing: String)
     case notFound(String)
     case nothingToUndo
+    case backupGone
     case unreadable(String)
     case notAList(key: String)
     case dockWriteFailed
@@ -31,6 +32,8 @@ public enum DockLayoutError: LocalizedError, Equatable {
             return "No saved layout \"\(name)\"."
         case .nothingToUndo:
             return "Nothing to undo yet. A backup is taken each time a layout is loaded."
+        case .backupGone:
+            return "That backup is no longer there. Only the newest \(LayoutStore.backupsKept) are kept."
         case .unreadable(let path):
             return "Unexpected plist: \(path)"
         case .notAList(let key):
@@ -43,6 +46,37 @@ public enum DockLayoutError: LocalizedError, Equatable {
             return "The Dock didn't come back after restarting. Your layout was saved to its settings.\n"
                 + "Bring it back with: launchctl kickstart -k gui/$(id -u)/com.apple.Dock.agent"
         }
+    }
+}
+
+/// A Dock that was replaced by a switch, and when.
+public struct Backup: Equatable {
+    public let url: URL
+    public let date: Date
+
+    public init(url: URL, date: Date) {
+        self.url = url
+        self.date = date
+    }
+
+    /// One distinct title per backup, for a list ordered newest first. Titles
+    /// carry seconds and the time zone, and "(2)" marks the second backup
+    /// written within the same second.
+    public static func titles(
+        for newestFirst: [Backup], locale: Locale = .current, timeZone: TimeZone = .current
+    ) -> [String] {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.timeZone = timeZone
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .long
+        var seen: [String: Int] = [:]
+        let oldestFirst = newestFirst.reversed().map { backup -> String in
+            let title = formatter.string(from: backup.date)
+            seen[title, default: 0] += 1
+            return seen[title] == 1 ? title : "\(title) (\(seen[title]!))"
+        }
+        return oldestFirst.reversed()
     }
 }
 
@@ -145,23 +179,18 @@ public struct LayoutStore {
     // MARK: Backups
 
     /// Writes `layout` as a timestamped backup and prunes all but the newest ten.
+    /// `kept` is never pruned, so a backup being restored survives a failed switch.
     @discardableResult
-    public func backup(_ layout: Layout, at date: Date = Date()) throws -> URL {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyyMMdd-HHmmss"
-        let stamp = formatter.string(from: date)
-
-        var target = backupsDirectory.appendingPathComponent("\(stamp).plist")
-        var suffix = 1
-        while FileManager.default.fileExists(atPath: target.path) {
-            target = backupsDirectory.appendingPathComponent("\(stamp)-\(suffix).plist")
-            suffix += 1
-        }
+    public func backup(_ layout: Layout, at date: Date = Date(), keeping kept: Backup? = nil) throws -> URL {
+        let stamp = Self.stampFormatter().string(from: date)
+        // Number after the highest one in use: pruning may have freed the lower ones.
+        let used = plistFiles(in: backupsDirectory).map(Self.parseStem).filter { $0.stamp == stamp }.map(\.suffix)
+        let name = used.max().map { "\(stamp)-\($0 + 1)" } ?? stamp
+        let target = backupsDirectory.appendingPathComponent("\(name).plist")
         try writePlist(layout, to: target)
+        try? FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: target.path)
 
-        let all = backups()
-        for old in all.dropLast(Self.backupsKept) {
+        for old in backups().dropLast(Self.backupsKept) where old.lastPathComponent != kept?.url.lastPathComponent {
             try? FileManager.default.removeItem(at: old)
         }
         return target
@@ -169,10 +198,45 @@ public struct LayoutStore {
 
     /// Backup files, oldest first.
     public func backups() -> [URL] {
-        // Compare stems so "…-1" (a second backup in the same second) sorts after its base.
-        plistFiles(in: backupsDirectory).sorted {
-            $0.deletingPathExtension().lastPathComponent < $1.deletingPathExtension().lastPathComponent
-        }
+        datedBackups().map(\.url)
+    }
+
+    /// Backups with the time each was taken, oldest first.
+    public func datedBackups() -> [Backup] {
+        let formatter = Self.stampFormatter()
+        return plistFiles(in: backupsDirectory)
+            .map { url in
+                let (stamp, suffix) = Self.parseStem(url)
+                return (backup: Backup(url: url, date: Self.date(of: url, named: formatter.date(from: stamp))), suffix: suffix)
+            }
+            .sorted { ($0.backup.date, $0.suffix) < ($1.backup.date, $1.suffix) }
+            .map(\.backup)
+    }
+
+    /// File names hold local time, which repeats when clocks go back and shifts
+    /// when travelling, so the modification date decides. If it is further from
+    /// the name than time zones can explain, the file was copied or touched
+    /// later, and the name is the better witness.
+    private static func date(of url: URL, named: Date?) -> Date {
+        let modified = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+        guard let named else { return modified ?? .distantPast }
+        guard let modified, abs(modified.timeIntervalSince(named)) <= 26 * 3600 else { return named }
+        return modified
+    }
+
+    /// Splits "20261202-140322-3" into its stamp and number; the first backup in a second is 0.
+    private static func parseStem(_ url: URL) -> (stamp: String, suffix: Int) {
+        let stem = url.deletingPathExtension().lastPathComponent
+        let parts = stem.split(separator: "-")
+        guard parts.count == 3, let suffix = Int(parts[2]) else { return (stem, 0) }
+        return ("\(parts[0])-\(parts[1])", suffix)
+    }
+
+    private static func stampFormatter() -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        return formatter
     }
 
     public func readBackup(_ url: URL) throws -> Layout {

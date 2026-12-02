@@ -2,14 +2,21 @@ import AppKit
 import DockLayoutCore
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    private let layouts = DockLayouts.system()
+    private let layouts: DockLayouts
+    /// Replaced by scripts/check-app.sh, which has no one to click a dialog.
+    var chooseBackup = Dialogs.chooseBackup
+    var inform = Dialogs.inform
     private var statusItem: NSStatusItem?
     private let menu = NSMenu()
     /// Switching restarts the Dock and waits for it, which can take seconds,
     /// so it runs here instead of freezing the menu bar.
     private let dockQueue = DispatchQueue(label: "com.nicolaswebdev.docklayout.dock")
-    private var busy = false {
+    private(set) var busy = false {
         didSet { statusItem?.button?.appearsDisabled = busy }
+    }
+
+    init(layouts: DockLayouts = .system()) {
+        self.layouts = layouts
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -65,8 +72,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         save.isEnabled = !busy
         menu.addItem(save)
         let undo = menuItem("Undo Last Switch", #selector(undoSwitch))
-        undo.isEnabled = !busy && !layouts.store.backups().isEmpty
+        undo.isEnabled = !busy && !layouts.backups().isEmpty
         menu.addItem(undo)
+        let restore = menuItem("Restore Previous Dock…", #selector(restoreBackup))
+        restore.isEnabled = undo.isEnabled
+        menu.addItem(restore)
         if !names.isEmpty {
             let delete = NSMenuItem(title: "Delete Layout", action: nil, keyEquivalent: "")
             let submenu = NSMenu()
@@ -108,7 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func loadLayout(_ sender: NSMenuItem) {
         guard let name = sender.representedObject as? String else { return }
-        inBackground("Couldn't switch to \(name)") { try $0.load(name) }
+        inBackground("Couldn't switch to \(name)", unchanged: "The Dock already matches \(name)") { try $0.load(name) }
     }
 
     @objc private func saveLayout() {
@@ -124,15 +134,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             ) else { return }
             name = existing
         }
-        inBackground("Couldn't save \(name)") { try $0.save(name) }
+        inBackground("Couldn't save \(name)") {
+            try $0.save(name)
+            return .switched
+        }
     }
 
     @objc private func restartDock() {
-        inBackground("Couldn't restart the Dock") { try $0.restartDock() }
+        inBackground("Couldn't restart the Dock") {
+            try $0.restartDock()
+            return .switched
+        }
     }
 
     @objc private func undoSwitch() {
-        inBackground("Couldn't undo") { _ = try $0.undo() }
+        inBackground("Couldn't undo") {
+            try $0.undo()
+            return .switched
+        }
+    }
+
+    @objc private func restoreBackup() {
+        guard !busy, let backup = chooseBackup(layouts.backups()) else { return }
+        inBackground("Couldn't restore that Dock", unchanged: "The Dock already matches that backup") {
+            try $0.restore(backup)
+        }
     }
 
     @objc private func deleteLayout(_ sender: NSMenuItem) {
@@ -171,22 +197,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// Runs a Dock change off the main thread, one at a time, and reports
-    /// any error back on the main thread.
-    private func inBackground(_ title: String, _ work: @escaping (DockLayouts) throws -> Void) {
+    /// any error back on the main thread. `unchanged` is shown when the Dock
+    /// already had the requested layout, since nothing visible happens then.
+    private func inBackground(
+        _ title: String, unchanged: String? = nil, _ work: @escaping (DockLayouts) throws -> SwitchResult
+    ) {
         guard !busy else { return }
         busy = true
         let layouts = self.layouts
         dockQueue.async {
-            var failure: Error?
-            do {
-                try work(layouts)
-            } catch {
-                failure = error
-            }
+            let result = Result { try work(layouts) }
             DispatchQueue.main.async {
                 self.busy = false
-                if let failure {
-                    Dialogs.inform(title, body: failure.localizedDescription)
+                switch result {
+                case .failure(let error): self.inform(title, error.localizedDescription)
+                case .success(.alreadyCurrent): self.inform(unchanged ?? title, "Nothing was changed.")
+                case .success(.switched): break
                 }
             }
         }

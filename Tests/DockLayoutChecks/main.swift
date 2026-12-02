@@ -13,6 +13,7 @@ final class FakeDock: DockBackend {
     var restarts = 0
     /// When set, apply takes this long, to expose overlapping switches.
     var applyDelay: TimeInterval = 0
+    var applyError: DockLayoutError?
     private(set) var mostAtOnce = 0
     private var inside = 0
     private let counter = NSLock()
@@ -38,6 +39,7 @@ final class FakeDock: DockBackend {
     }
 
     func apply(_ layout: Layout) throws {
+        if let applyError { throw applyError }
         counter.lock()
         inside += 1
         mostAtOnce = max(mostAtOnce, inside)
@@ -158,6 +160,76 @@ check("load backs up, then applies") { f in
     expect(layoutsEqual(backup, FakeDock.layout(apps: ["Xcode"])))
 }
 
+check("loading the layout the Dock already has changes nothing") { f in
+    try f.layouts.save("Work")
+    expect(try f.layouts.load("Work") == .alreadyCurrent)
+    expect(f.dock.applied == 0, "the Dock was restarted")
+    expect(f.layouts.store.backups().isEmpty, "a backup was written")
+
+    // Same tiles in another order is a different Dock.
+    f.dock.set(apps: ["Mail", "spacer", "Safari"], others: ["Downloads"])
+    expect(try f.layouts.load("Work") == .switched)
+    expect(f.dock.applied == 1)
+    expect(f.layouts.store.backups().count == 1)
+}
+
+check("an older backup can be restored, and undone") { f in
+    let start = Date(timeIntervalSinceNow: -60)
+    for (index, app) in ["One", "Two", "Three"].enumerated() {
+        try f.layouts.store.backup(FakeDock.layout(apps: [app]), at: start.addingTimeInterval(Double(index)))
+    }
+    let before = f.dock.layout
+    let backups = f.layouts.backups()
+    expect(backups.map(\.date) == backups.map(\.date).sorted(by: >), "not newest first")
+    expect(try f.layouts.restore(backups[2]) == .switched)
+    expect(layoutsEqual(f.dock.layout, FakeDock.layout(apps: ["One"])))
+    expect(layoutsEqual(try f.layouts.store.readBackup(f.layouts.backups()[0].url), before))
+    expect(try f.layouts.restore(backups[2]) == .alreadyCurrent)
+    expect(f.layouts.backups().count == 4)
+    try f.layouts.undo()
+    expect(layoutsEqual(f.dock.layout, before))
+}
+
+check("a failed restore keeps the chosen backup") { f in
+    let start = Date(timeIntervalSinceNow: -60)
+    for index in 0..<LayoutStore.backupsKept {
+        try f.layouts.store.backup(FakeDock.layout(apps: ["\(index)"]), at: start.addingTimeInterval(Double(index)))
+    }
+    let oldest = f.layouts.backups().last!
+    f.dock.applyError = .dockWriteFailed
+    expect(throws: DockLayoutError.dockWriteFailed) { try f.layouts.restore(oldest) }
+    f.dock.applyError = nil
+    try f.layouts.restore(oldest)
+    expect(layoutsEqual(f.dock.layout, FakeDock.layout(apps: ["0"])))
+}
+
+check("restoring a backup that is gone changes nothing") { f in
+    try f.layouts.store.backup(FakeDock.layout(apps: ["One"]))
+    let backup = f.layouts.backups()[0]
+    try FileManager.default.removeItem(at: backup.url)
+    expect(throws: DockLayoutError.backupGone) { try f.layouts.restore(backup) }
+    expect(f.dock.applied == 0)
+    expect(f.layouts.backups().isEmpty)
+}
+
+check("backup titles are distinct across a clock change and within a second") { _ in
+    let dates = ["2026-11-01T05:30:00Z", "2026-11-01T06:30:00Z", "2026-11-01T06:30:00Z"]
+        .map { ISO8601DateFormatter().date(from: $0)! }
+    let titles = Backup.titles(
+        for: dates.reversed().map { Backup(url: URL(fileURLWithPath: "/x"), date: $0) },
+        locale: Locale(identifier: "en_US"), timeZone: TimeZone(identifier: "America/New_York")!
+    )
+    expect(Set(titles).count == 3, "\(titles)")
+    expect(titles[0].hasSuffix("(2)") && titles[1].contains("EST") && titles[2].contains("EDT"), "\(titles)")
+}
+
+check("a copied backup is dated by its name") { f in
+    let taken = Date(timeIntervalSince1970: 1_700_000_000)
+    let url = try f.layouts.store.backup(FakeDock.layout(apps: ["One"]), at: taken)
+    try FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
+    expect(f.layouts.backups()[0].date == taken)
+}
+
 check("loading a missing layout changes nothing") { f in
     expect(throws: DockLayoutError.notFound("Nope")) { try f.layouts.load("Nope") }
     expect(f.dock.applied == 0)
@@ -181,6 +253,31 @@ check("backups within one second sort in order") { f in
     let second = try f.layouts.store.backup(FakeDock.layout(apps: ["Two"]), at: now)
     // Compare names: on macOS the temp folder is reached through the /var → /private/var symlink.
     expect(f.layouts.store.backups().map(\.lastPathComponent) == [first.lastPathComponent, second.lastPathComponent])
+}
+
+check("a burst of backups in one second keeps the newest ten, in order") { f in
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    for index in 0..<13 {
+        try f.layouts.store.backup(FakeDock.layout(apps: ["\(index)"]), at: now)
+    }
+    let kept = try f.layouts.store.backups().map { try f.layouts.store.readBackup($0) }
+    expect(kept.count == LayoutStore.backupsKept)
+    for (layout, index) in zip(kept, 3..<13) {
+        expect(layoutsEqual(layout, FakeDock.layout(apps: ["\(index)"])), "position of \(index)")
+    }
+}
+
+// File names carry local time, which repeats when clocks go back and jumps when travelling.
+check("backups stay in order when local time goes backwards") { f in
+    let original = NSTimeZone.default
+    defer { NSTimeZone.default = original }
+    NSTimeZone.default = TimeZone(identifier: "America/New_York")!
+    let beforeChange = ISO8601DateFormatter().date(from: "2026-11-01T05:30:00Z")! // 1:30 EDT
+    let afterChange = ISO8601DateFormatter().date(from: "2026-11-01T06:10:00Z")! // 1:10 EST
+    try f.layouts.store.backup(FakeDock.layout(apps: ["Older"]), at: beforeChange)
+    try f.layouts.store.backup(FakeDock.layout(apps: ["Newer"]), at: afterChange)
+    try f.layouts.undo()
+    expect(layoutsEqual(f.dock.layout, FakeDock.layout(apps: ["Newer"])))
 }
 
 check("backups are pruned to ten") { f in
@@ -223,7 +320,10 @@ check("restart-dock goes through the backend") { f in
 // Two DockLayouts on one folder stand in for the app and the terminal command:
 // each takes the lock through its own file descriptor, as separate processes do.
 check("switches from two callers never overlap") { f in
-    try f.layouts.save("Work")
+    let names = ["One", "Two", "Three", "Four"]
+    for name in names {
+        try f.layouts.store.write(FakeDock.layout(apps: [name]), as: name)
+    }
     f.dock.applyDelay = 0.2
     let other = DockLayouts(store: LayoutStore(baseDirectory: f.directory), dock: f.dock)
     let group = DispatchGroup()
@@ -233,10 +333,10 @@ check("switches from two callers never overlap") { f in
         func add(_ error: Error) { lock.lock(); all.append(error); lock.unlock() }
     }
     let errors = Errors()
-    for caller in [f.layouts, other, f.layouts, other] {
+    for (caller, name) in zip([f.layouts, other, f.layouts, other], names) {
         DispatchQueue.global().async(group: group) {
             do {
-                try caller.load("Work")
+                _ = try caller.load(name)
             } catch {
                 errors.add(error)
             }

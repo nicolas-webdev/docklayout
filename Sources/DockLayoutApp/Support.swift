@@ -27,6 +27,31 @@ enum Dialogs {
         }
     }
 
+    /// Asks which earlier Dock to restore. Nil if the user cancels.
+    static func chooseBackup(_ backups: [Backup]) -> Backup? {
+        let (alert, popup) = backupChooser(backups)
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        return popup.selectedItem?.representedObject as? Backup
+    }
+
+    static func backupChooser(_ backups: [Backup]) -> (NSAlert, NSPopUpButton) {
+        let alert = makeAlert(
+            "Restore a previous Dock",
+            body: "Choose when that Dock was replaced. The Dock you have now is backed up first."
+        )
+        alert.addButton(withTitle: "Restore")
+        alert.addButton(withTitle: "Cancel")
+        let popup = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 300, height: 26))
+        for (backup, title) in zip(backups, Backup.titles(for: backups)) {
+            popup.addItem(withTitle: title)
+            popup.lastItem?.representedObject = backup
+        }
+        popup.setAccessibilityLabel("Previous Docks, newest first")
+        alert.accessoryView = popup
+        alert.window.initialFirstResponder = popup
+        return (alert, popup)
+    }
+
     static func confirm(_ title: String, body: String, button: String) -> Bool {
         let alert = makeAlert(title, body: body)
         alert.addButton(withTitle: button)

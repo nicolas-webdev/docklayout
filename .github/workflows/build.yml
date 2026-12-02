@@ -18,7 +18,10 @@ jobs:
           fetch-depth: 0
 
       - name: Test
-        run: swift run DockLayoutChecks
+        run: |
+          swift run DockLayoutChecks
+          scripts/check-app.sh
+          npm test
 
       - name: Versions match
         run: |

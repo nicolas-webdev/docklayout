@@ -61,12 +61,16 @@ func format(_ layout: Layout, heading: String) -> String {
 }
 
 func load(_ name: String, with layouts: DockLayouts) throws {
+    let result: SwitchResult
     do {
-        try layouts.load(name)
+        result = try layouts.load(name)
     } catch DockLayoutError.notFound {
         throw Failure(message: "No saved layout \"\(name)\". Arrange the Dock, then run: docklayout save \(name)")
     }
-    print("Loaded Dock layout: \(name)")
+    switch result {
+    case .switched: print("Loaded Dock layout: \(name)")
+    case .alreadyCurrent: print("The Dock already matches \(name). Nothing changed.")
+    }
 }
 
 func interactive(_ layouts: DockLayouts) throws {

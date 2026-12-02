@@ -1,0 +1,17 @@
+#!/bin/zsh
+# Checks the menu bar app's menu and restore dialog against a fake Dock.
+# Compiles the app's sources with a different main.swift: an executable target
+# can't be imported, and test targets need full Xcode.
+set -euo pipefail
+
+cd "${0:A:h:h}"
+WORK="$PWD/.build/app-checks"
+rm -rf "$WORK"
+mkdir -p "$WORK"
+
+swiftc -parse-as-library -emit-library -static -emit-module -module-name DockLayoutCore \
+  -emit-module-path "$WORK/DockLayoutCore.swiftmodule" -o "$WORK/libDockLayoutCore.a" \
+  Sources/DockLayoutCore/*.swift
+swiftc -module-name DockLayoutAppChecks -I "$WORK" -L "$WORK" -lDockLayoutCore -o "$WORK/checks" \
+  Sources/DockLayoutApp/AppDelegate.swift Sources/DockLayoutApp/Support.swift Tests/DockLayoutAppChecks/main.swift
+"$WORK/checks"

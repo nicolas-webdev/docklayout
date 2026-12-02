@@ -14,7 +14,7 @@ You need macOS 13 or newer, on Apple silicon or Intel. Pick either way; both ins
 npx github:nicolas-webdev/docklayout
 ```
 
-This downloads the latest release into Applications, opens it, and puts `docklayout` on your PATH (`~/.local/bin`). Run it again to update.
+This downloads the latest release into Applications, opens it, and links the `docklayout` command into `~/.local/bin`. Run it again to update. The new app is checked before it replaces the old one, and if anything fails the old one stays. Your shell profile is never edited.
 
 **Or download it:**
 
@@ -35,6 +35,7 @@ Coming from an older `npx` install? Install either way and open the app once. It
 - A check mark sits on the layout that matches the Dock right now.
 - **Save Current Dock…** asks for a name and snapshots whatever is on screen, including folders and spacers.
 - **Undo Last Switch** puts back the Dock you had before the last switch.
+- **Restore Previous Dock…** lists the Docks replaced by earlier switches, newest first, and puts back the one you choose. The Dock you have now is backed up first, so Undo reverses it.
 - **Delete Layout** removes a saved layout.
 - **Open Layouts Folder** shows the saved files in Finder.
 - **Install Command Line Tool…** links `docklayout` into `~/.local/bin` (see below).
@@ -65,14 +66,25 @@ Run `docklayout` with no arguments to pick from a numbered list.
 
 Names are letters, numbers, `.`, `_`, and `-`, up to 64 characters.
 
-Every switch keeps a backup of the Dock you had a moment earlier. `docklayout undo` puts that back. The ten most recent backups stay in `~/.config/docklayout/backups`.
+Every switch keeps a backup of the Dock you had a moment earlier. `docklayout undo` puts that back. The ten most recent backups stay in `~/.config/docklayout/backups`. Loading the layout the Dock already has does nothing: no backup, no restart.
 
-Tab completion for zsh is in the app bundle. Add this to `~/.zshrc`:
+### Tab completion for zsh
+
+Nothing turns this on for you. If you want it, add two lines to `~/.zshrc` yourself. After the `npx` install, which keeps a copy of the completion up to date:
+
+```zsh
+fpath=(~/.config/docklayout/zsh $fpath)
+autoload -Uz compinit && compinit
+```
+
+If you installed from the DMG, use the copy inside the app instead:
 
 ```zsh
 fpath=("/Applications/Dock Layout.app/Contents/Resources/completions" $fpath)
 autoload -Uz compinit && compinit
 ```
+
+Homebrew sets up completion itself. Earlier versions of the `npx` installer added the first pair of lines to `~/.zshrc`; they still work.
 
 ## What is saved
 
@@ -98,7 +110,9 @@ Layouts saved by the earlier Python version load as they are.
 npx github:nicolas-webdev/docklayout uninstall
 ```
 
-Or quit Dock Layout and move it to the Trash.
+Or quit Dock Layout and move it to the Trash. Without Node, `./uninstall.sh` from this repository does the same as the command above.
+
+Only what the installer made is removed. A different `docklayout` command, such as Homebrew's, is left alone, and so is `~/.zshrc`.
 
 Saved layouts stay in `~/.config/docklayout/layouts`. Delete that folder if you want them gone too.
 
@@ -118,6 +132,8 @@ You need Swift 6: Xcode 16 or newer, or just its Command Line Tools.
 
 ```bash
 swift run DockLayoutChecks   # core checks
+scripts/check-app.sh         # menu and restore dialog, against a fake Dock
+npm test                     # installer and uninstaller, in scratch folders
 scripts/build-app.sh         # → dist/Dock Layout.app
 scripts/make-dmg.sh          # → dist/DockLayout-<version>.dmg
 ```

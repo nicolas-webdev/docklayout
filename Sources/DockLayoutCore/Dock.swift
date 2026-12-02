@@ -56,13 +56,15 @@ public struct SystemDock: DockBackend {
 
     /// Restarts the Dock and waits until it's back.
     ///
-    /// Don't just `killall Dock` and trust launchd to bring it back: after a few
+    /// Don't just kill the Dock and trust launchd to bring it back: after a few
     /// quick restarts it can leave the Dock down. `kickstart -k` has launchd stop
     /// and start it in one step, and we check that it came back. Because this
     /// waits, back-to-back switches can't pile kills onto a Dock still starting.
     public static func restart() throws {
         if run("/bin/launchctl", ["kickstart", "-k", agent]) != 0 {
-            run("/usr/bin/killall", ["Dock"])
+            if let pid = dockPID() {
+                kill(pid, SIGTERM)
+            }
             // Let the old Dock exit, so the check below doesn't see it still running.
             Thread.sleep(forTimeInterval: 1)
         }
@@ -72,6 +74,18 @@ public struct SystemDock: DockBackend {
         // Still down: ask launchd to start it, without killing anything.
         run("/bin/launchctl", ["kickstart", agent])
         guard waitUntilRunning(seconds: 5) else { throw DockLayoutError.dockNotRunning }
+    }
+
+    /// This user's Dock process, identified by its executable rather than its name.
+    static func dockPID() -> pid_t? {
+        let executable = "/System/Library/CoreServices/Dock.app/Contents/MacOS/Dock"
+        var pids = [pid_t](repeating: 0, count: 8192)
+        let size = Int32(pids.count * MemoryLayout<pid_t>.size)
+        let bytes = proc_listpids(UInt32(PROC_UID_ONLY), getuid(), &pids, size)
+        return pids.prefix(max(0, Int(bytes)) / MemoryLayout<pid_t>.size).first { pid in
+            var path = [CChar](repeating: 0, count: 4096)
+            return pid > 0 && proc_pidpath(pid, &path, UInt32(path.count)) > 0 && String(cString: path) == executable
+        }
     }
 
     private static func waitUntilRunning(seconds: Double) -> Bool {
@@ -104,6 +118,12 @@ public struct SystemDock: DockBackend {
     }
 }
 #endif
+
+public enum SwitchResult: Equatable {
+    case switched
+    /// The Dock already had this layout: no backup was written and it wasn't restarted.
+    case alreadyCurrent
+}
 
 /// The operations the menu bar app and the CLI share.
 public struct DockLayouts {
@@ -141,12 +161,35 @@ public struct DockLayouts {
     }
 
     /// Backs up the current Dock, then switches to `name`.
-    public func load(_ name: String) throws {
+    @discardableResult
+    public func load(_ name: String) throws -> SwitchResult {
         try withDockLock {
-            let layout = try store.read(name)
-            try store.backup(try liveLayout())
-            try dock.apply(layout)
+            try switchDock(to: try store.read(name))
         }
+    }
+
+    /// Docks replaced by earlier switches, newest first.
+    public func backups() -> [Backup] { store.datedBackups().reversed() }
+
+    /// Backs up the current Dock, then restores the chosen backup.
+    @discardableResult
+    public func restore(_ backup: Backup) throws -> SwitchResult {
+        try withDockLock {
+            // Another process may have pruned it since the list was shown.
+            guard FileManager.default.fileExists(atPath: backup.url.path) else { throw DockLayoutError.backupGone }
+            return try switchDock(to: try store.readBackup(backup.url), keeping: backup)
+        }
+    }
+
+    /// Call with the Dock lock held.
+    private func switchDock(to layout: Layout, keeping kept: Backup? = nil) throws -> SwitchResult {
+        let live = try liveLayout()
+        if layoutsEqual(layout, live) {
+            return .alreadyCurrent
+        }
+        try store.backup(live, keeping: kept)
+        try dock.apply(layout)
+        return .switched
     }
 
     /// Restores the newest backup. Returns its timestamp name.
