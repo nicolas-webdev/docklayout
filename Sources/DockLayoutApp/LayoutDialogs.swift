@@ -58,7 +58,7 @@ final class NamePrompt: NSObject, NSTextFieldDelegate {
 
     /// Nil if the user cancels.
     func run() -> String? {
-        alert.runModal() == .alertFirstButtonReturn ? name : nil
+        withExtendedLifetime(self) { alert.runModal() == .alertFirstButtonReturn ? name : nil }
     }
 
     static func explain(_ problem: DockLayoutError?) -> String? {
@@ -131,7 +131,8 @@ final class PreviewAlert: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     }
 
     func run() {
-        alert.runModal()
+        // The table only holds its data source weakly.
+        _ = withExtendedLifetime(self) { alert.runModal() }
     }
 
     // MARK: Table

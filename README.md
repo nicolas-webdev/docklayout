@@ -8,8 +8,6 @@ macOS still has no Dock profiles. Dock Layout snapshots the apps, folders, stack
 
 *Full, then Focus, then Undo, in 20 seconds. This is the app's own menu and switching code in a demo build: the layouts are made up, and the Dock is a drawing of one held in memory. On your Mac the real Dock changes, and disappears for a moment while it restarts.*
 
-[Install it](#install)
-
 ## Install
 
 You need macOS 13 or newer, on Apple silicon or Intel. Pick either way; both install the same app.
