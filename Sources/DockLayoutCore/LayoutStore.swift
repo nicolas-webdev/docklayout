@@ -168,9 +168,75 @@ public struct LayoutStore {
         try FileManager.default.removeItem(at: url(for: name))
     }
 
-    /// The saved layout whose apps and folders match `live` exactly, if any.
-    public func name(matching live: Layout) -> String? {
-        names().first { name in
+    /// Why a layout can't take `newName`, or nil if it can. When `source` is
+    /// being renamed, a new name that differs from it only in case is free.
+    public func problem(withNewName newName: String, renaming source: String? = nil) -> DockLayoutError? {
+        guard Self.isValidName(newName) else { return .invalidName(newName) }
+        let clash = names().first { $0.lowercased() == newName.lowercased() && ($0 != source || $0 == newName) }
+        return clash.map { .nameTaken(existing: $0) }
+    }
+
+    /// A free name to offer for a copy: "Work-copy", then "Work-copy-2".
+    public func suggestedCopyName(of name: String) -> String {
+        var number = 1
+        while true {
+            let suffix = number == 1 ? "-copy" : "-copy-\(number)"
+            let candidate = String(name.prefix(64 - suffix.count)) + suffix
+            if existingName(matching: candidate) == nil { return candidate }
+            number += 1
+        }
+    }
+
+    /// Copies the file's bytes, so anything in it this version doesn't know survives.
+    func duplicate(_ name: String, as newName: String) throws {
+        if let problem = problem(withNewName: newName) { throw problem }
+        _ = try read(name)
+        let data = try Data(contentsOf: url(for: name))
+        // Written in full under a hidden name first, so a half-written copy is never listed.
+        let staged = layoutsDirectory.appendingPathComponent(".\(newName).\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: staged) }
+        try data.write(to: staged, options: .withoutOverwriting)
+        try move(staged, to: newName)
+    }
+
+    func rename(_ name: String, to newName: String) throws {
+        try Self.validate(name)
+        guard exists(name) else { throw DockLayoutError.notFound(name) }
+        // On most Macs "work" also finds a layout saved as "Work".
+        let saved = names()
+        let source = saved.contains(name) ? name : existingName(matching: name) ?? name
+        if let problem = problem(withNewName: newName, renaming: source) { throw problem }
+        try move(url(for: source), to: newName)
+    }
+
+    /// Moves a file to `newName`, failing rather than replacing whatever is there.
+    private func move(_ file: URL, to newName: String) throws {
+        let target = url(for: newName)
+        if renamex_np(file.path, target.path, UInt32(RENAME_EXCL)) == 0 { return }
+        let code = errno
+        guard code == EEXIST || code == ENOTSUP || code == EINVAL else {
+            throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+        }
+        // The target "exists" when it is this same file under another case, and
+        // some volumes, network ones among them, can't rename exclusively.
+        let occupant = Self.fileID(target)
+        let onlyCase = file.lastPathComponent.lowercased() == target.lastPathComponent.lowercased()
+            && occupant == Self.fileID(file)
+        guard occupant == nil || onlyCase else { throw DockLayoutError.nameTaken(existing: newName) }
+        guard Darwin.rename(file.path, target.path) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+    }
+
+    private static func fileID(_ url: URL) -> [UInt64]? {
+        var info = stat()
+        guard lstat(url.path, &info) == 0 else { return nil }
+        return [UInt64(bitPattern: Int64(info.st_dev)), info.st_ino]
+    }
+
+    /// The saved layouts whose apps and folders match `live` exactly.
+    public func names(matching live: Layout) -> [String] {
+        names().filter { name in
             guard let saved = try? readPlist(url(for: name)) else { return false }
             return layoutsEqual(saved, live)
         }

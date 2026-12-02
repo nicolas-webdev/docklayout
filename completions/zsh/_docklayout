@@ -6,8 +6,10 @@ _docklayout() {
     'save:Snapshot the current Dock'
     'load:Switch to a saved layout'
     'list:List saved layouts'
-    'active:Print the layout that matches the Dock right now'
+    'active:Print each layout that matches the Dock right now'
     'show:Print a layout or the live Dock'
+    'duplicate:Copy a saved layout under a new name'
+    'rename:Rename a saved layout'
     'delete:Delete a saved layout'
     'undo:Restore the Dock from before the last switch'
     'restart-dock:Start the Dock again if it is not showing'
@@ -19,8 +21,13 @@ _docklayout() {
     return
   fi
 
+  if (( CURRENT > 3 )); then
+    [[ ${words[2]} == (duplicate|rename) ]] && (( CURRENT == 4 )) && _message 'new layout name'
+    return
+  fi
+
   case ${words[2]} in
-    load|show|delete)
+    load|show|delete|duplicate|rename)
       layouts=(${(f)"$(command docklayout list 2>/dev/null)"})
       layouts=(${layouts:#No Dock layouts saved.})
       _describe 'layout' layouts

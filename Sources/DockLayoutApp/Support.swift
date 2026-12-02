@@ -3,30 +3,6 @@ import DockLayoutCore
 import ServiceManagement
 
 enum Dialogs {
-    /// Asks for a layout name until it's valid or the user cancels.
-    static func askName() -> String? {
-        var message = "Name this Dock. Use letters, numbers, dots, underscores, or hyphens."
-        var suggestion = ""
-        while true {
-            let alert = makeAlert("Save Dock layout", body: message)
-            alert.addButton(withTitle: "Save")
-            alert.addButton(withTitle: "Cancel")
-            let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-            field.placeholderString = "Work"
-            field.stringValue = suggestion
-            alert.accessoryView = field
-            alert.window.initialFirstResponder = field
-            guard alert.runModal() == .alertFirstButtonReturn else { return nil }
-
-            let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            if name.isEmpty { return nil }
-            if LayoutStore.isValidName(name) { return name }
-            suggestion = name
-            message = "\"\(name)\" can't be used. Use letters, numbers, dots, underscores, or hyphens, "
-                + "starting with a letter or number (64 characters max)."
-        }
-    }
-
     /// Asks which earlier Dock to restore. Nil if the user cancels.
     static func chooseBackup(_ backups: [Backup]) -> Backup? {
         let (alert, popup) = backupChooser(backups)
@@ -65,7 +41,7 @@ enum Dialogs {
         alert.runModal()
     }
 
-    private static func makeAlert(_ title: String, body: String) -> NSAlert {
+    static func makeAlert(_ title: String, body: String) -> NSAlert {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = body

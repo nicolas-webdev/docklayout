@@ -148,10 +148,11 @@ public struct DockLayouts {
         return layoutKeys.reduce(into: Layout()) { $0[$1] = live[$1] ?? [Any]() }
     }
 
-    /// The saved layout matching the Dock right now, if any.
-    public func activeName() -> String? {
-        guard let live = try? liveLayout() else { return nil }
-        return store.name(matching: live)
+    /// Every saved layout matching the Dock right now. A layout and its
+    /// unchanged duplicate both match, and neither is more right than the other.
+    public func activeNames() -> [String] {
+        guard let live = try? liveLayout() else { return [] }
+        return store.names(matching: live)
     }
 
     public func save(_ name: String) throws {
@@ -211,13 +212,35 @@ public struct DockLayouts {
         }
     }
 
+    // MARK: Managing saved layouts
+
+    // These change files, never the Dock. They take the same lock as a switch,
+    // so a layout can't be renamed or removed while another process reads it.
+
     public func delete(_ name: String) throws {
-        try store.delete(name)
+        try withDockLock { try store.delete(name) }
+    }
+
+    /// Copies a saved layout under a name that must be free.
+    public func duplicate(_ name: String, as newName: String) throws {
+        try withDockLock { try store.duplicate(name, as: newName) }
+    }
+
+    /// Renames a saved layout. The new name must be free, except that it may
+    /// differ from the old one only in case.
+    public func rename(_ name: String, to newName: String) throws {
+        try withDockLock { try store.rename(name, to: newName) }
+    }
+
+    /// What a saved layout holds. Takes no lock: layout files are replaced whole.
+    public func preview(_ name: String) throws -> LayoutPreview {
+        LayoutPreview(try store.read(name))
     }
 
     /// Runs `body` while holding a lock shared by every docklayout process, so
-    /// the menu bar app and the terminal command never restart the Dock at the
-    /// same time. A second caller waits for the first to finish.
+    /// the menu bar app and the terminal command never restart the Dock or change
+    /// layout files at the same time. A second caller waits for the first to
+    /// finish. Not reentrant: call `store` inside `body`, not another method here.
     private func withDockLock<T>(_ body: () throws -> T) throws -> T {
         try FileManager.default.createDirectory(at: store.baseDirectory, withIntermediateDirectories: true)
         let path = store.baseDirectory.appendingPathComponent(".dock.lock").path
