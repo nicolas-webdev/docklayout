@@ -537,6 +537,34 @@ check("preview changes nothing, even for the layout on the Dock") { f in
     expect(try FileManager.default.subpathsOfDirectory(atPath: f.directory.path).sorted() == before)
 }
 
+// `scripts/check-sync.sh` checks the rest of syncing, through the docklayout command.
+check("a gh that hangs, floods or misbehaves is stopped") { f in
+    let tool = f.directory.appendingPathComponent("gh")
+    try FileManager.default.createDirectory(at: f.directory, withIntermediateDirectories: true)
+    func send(_ script: String, body: Data? = nil) throws -> GitHubResponse {
+        try "#!/bin/sh\n\(script)\n".write(to: tool, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path)
+        return try GitHubCLI(environment: ["PATH": "relative:\(f.directory.path):/usr/bin:/bin"], timeout: 1)
+            .send(body == nil ? "GET" : "PUT", "x", body: body)
+    }
+    let started = Date()
+    expect(throws: SyncError.timedOut) { _ = try send("exec sleep 30") }
+    expect(throws: SyncError.timedOut) { _ = try send("trap '' TERM; while :; do sleep 0.1; done") }
+    expect(throws: SyncError.timedOut) { _ = try send("exec >&-; exec sleep 30") }
+    expect(Date().timeIntervalSince(started) < 10)
+    expect(throws: SyncError.unreachable) { _ = try send("exit 1") }
+    expect(throws: SyncError.notSignedIn) { _ = try send("exit 4") }
+    expect(throws: SyncError.unexpectedAnswer) { _ = try send("echo hello") }
+    // A complete status line, but gh failed while printing the rest.
+    expect(throws: SyncError.unexpectedAnswer) { _ = try send(#"printf 'HTTP/2.0 200 OK\nA: b\r\n\r\n{'; exit 1"#) }
+    // gh quits without reading a body larger than a pipe holds.
+    let refused = try send(#"printf 'HTTP/2.0 403 Forbidden\nA: b\r\n\r\n{}'; exit 1"#, body: Data(count: 1 << 20))
+    expect(refused.status == 403 && refused.body == Data("{}".utf8))
+    expect(throws: SyncError.noGitHubCLI) {
+        _ = try GitHubCLI(environment: ["PATH": "relative:/var/empty"]).send("GET", "x", body: nil)
+    }
+}
+
 // MARK: Run
 
 var failed = 0

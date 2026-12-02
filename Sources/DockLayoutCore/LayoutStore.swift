@@ -191,7 +191,22 @@ public struct LayoutStore {
     func duplicate(_ name: String, as newName: String) throws {
         if let problem = problem(withNewName: newName) { throw problem }
         _ = try read(name)
-        let data = try Data(contentsOf: url(for: name))
+        try add(try Data(contentsOf: url(for: name)), as: newName)
+    }
+
+    /// Writes a layout file's bytes as they are, replacing the layout with that name if there is one.
+    func writeFile(_ data: Data, as name: String) throws {
+        try Self.validate(name)
+        try FileManager.default.createDirectory(at: layoutsDirectory, withIntermediateDirectories: true)
+        if exists(name) {
+            try data.write(to: url(for: name), options: .atomic)
+        } else {
+            try add(data, as: name)
+        }
+    }
+
+    /// Adds a file under a name nothing has yet.
+    private func add(_ data: Data, as newName: String) throws {
         // Written in full under a hidden name first, so a half-written copy is never listed.
         let staged = layoutsDirectory.appendingPathComponent(".\(newName).\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: staged) }
