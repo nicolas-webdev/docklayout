@@ -71,6 +71,7 @@ Run `docklayout` with no arguments to pick from a numbered list.
 | `docklayout delete <name>` | Delete a saved layout |
 | `docklayout undo` | Restore the Dock from before the last switch |
 | `docklayout restart-dock` | Start the Dock again if it isn't showing |
+| `docklayout sync` | Exchange layouts with your private GitHub repository (see [Sync between Macs](#sync-between-macs)) |
 
 Names are letters, numbers, `.`, `_`, and `-`, up to 64 characters.
 
@@ -94,6 +95,34 @@ autoload -Uz compinit && compinit
 
 Homebrew sets up completion itself. Earlier versions of the `npx` installer added the first pair of lines to `~/.zshrc`; they still work.
 
+## Sync between Macs
+
+Optional, and off until you set it up. `docklayout sync` keeps your saved layouts in one private GitHub repository of yours and exchanges them with your other Macs. There is no server, no account besides GitHub, and nothing that runs by itself.
+
+**Before you set it up**, know what leaves your Mac:
+
+- Every saved layout is uploaded. A layout holds the full paths of its apps and folders, your user name among them, and macOS bookmark data.
+- Anyone who can read the repository can read them. Git keeps every version that was uploaded, also after you delete a layout.
+- docklayout checks that the repository is private before every upload. It can't help if you make it public or add people later.
+- Backups, settings, and the Dock you have now are never uploaded.
+
+You need [GitHub's `gh` command](https://cli.github.com), signed in with `gh auth login`, and an empty private repository used for nothing else. docklayout uses that sign-in through `gh` and never sees or stores the token. Create the repository [on GitHub](https://github.com/new), then on each Mac:
+
+```bash
+docklayout sync setup <owner>/<repository>
+docklayout sync
+```
+
+Setup explains the above, asks, and checks the repository. Nothing is uploaded until the second command. After that, run `docklayout sync` whenever you want to exchange changes. It only changes layout files. Your Dock stays as it is until you load a layout.
+
+- **Edited on one Mac:** the other one gets the new version at its next sync.
+- **Edited on both**, or two different layouts with the same name at the first sync: the sync stops before changing anything, and prints the commands that keep both.
+- **Deleted or renamed:** this stays on the Mac where you did it. The layout under its old name remains on GitHub and on your other Macs, and isn't brought back to this one. Delete it on each Mac. `docklayout sync get <name>` brings it back. To remove it from GitHub's current version too, delete its entry from `docklayout-layouts.json` there. A Mac that still has it keeps it, and doesn't upload it again. Changing only capitals in a name stops the sync until you change it back.
+- **Interrupted, offline, or two Macs at once:** nothing is overwritten. Run it again.
+- **Repository renamed or moved:** sync stops until you run setup with the new name.
+
+`docklayout sync off` forgets the repository and leaves all layouts where they are. If you set it up again later, layouts you had deleted on this Mac come back. A repository can hold 200 layouts, 8 MB in all.
+
 ## What is saved
 
 Two arrays from the Dock preferences, and nothing else:
@@ -103,7 +132,7 @@ Two arrays from the Dock preferences, and nothing else:
 
 Each tile's bookmark data is stored as-is. The tool does not rebuild the Dock from a list of app names, so order and spacers survive.
 
-Saved layouts live in `~/.config/docklayout/layouts/<name>.plist` on your Mac. They can contain paths to apps on that computer. docklayout never uploads them.
+Saved layouts live in `~/.config/docklayout/layouts/<name>.plist` on your Mac. They can contain paths to apps on that computer. docklayout uploads them only if you set up [sync](#sync-between-macs), and only when you run `docklayout sync`.
 
 ```bash
 export DOCKLAYOUT_DIR="$HOME/.config/docklayout"
@@ -141,6 +170,7 @@ You need Swift 6: Xcode 16 or newer, or just its Command Line Tools.
 ```bash
 swift run DockLayoutChecks   # core checks
 scripts/check-app.sh         # menu and dialogs, against a fake Dock
+scripts/check-sync.sh        # sync, against a stand-in for GitHub
 npm test                     # installer and uninstaller, in scratch folders
 scripts/build-app.sh         # → dist/Dock Layout.app
 scripts/make-dmg.sh          # → dist/DockLayout-<version>.dmg

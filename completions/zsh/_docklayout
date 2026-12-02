@@ -12,6 +12,7 @@ _docklayout() {
     'rename:Rename a saved layout'
     'delete:Delete a saved layout'
     'undo:Restore the Dock from before the last switch'
+    'sync:Exchange layouts with a private GitHub repository'
     'restart-dock:Start the Dock again if it is not showing'
     'help:Show usage'
   )
@@ -34,6 +35,12 @@ _docklayout() {
       ;;
     save)
       _message 'layout name'
+      ;;
+    sync)
+      _values 'sync command' \
+        'setup[Choose a private GitHub repository]' \
+        'get[Sync, and bring back a layout deleted on this Mac]' \
+        'off[Forget the repository]'
       ;;
   esac
 }

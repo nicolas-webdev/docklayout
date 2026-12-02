@@ -4,7 +4,8 @@ set -euo pipefail
 # Removes Dock Layout, its terminal command, and login startup.
 # Does what `npx github:nicolas-webdev/docklayout uninstall` does, without Node.
 # Saved layouts in ~/.config/docklayout/layouts are left in place.
-# Pass --purge to delete those too, along with switch backups.
+# Pass --purge to delete those too, along with switch backups and the sync
+# settings. Layouts synced to GitHub stay there.
 
 BUNDLE_ID="com.nicolaswebdev.docklayout"
 APPS=("/Applications/Dock Layout.app" "${HOME}/Applications/Dock Layout.app")
@@ -110,8 +111,8 @@ fi
 rmdir "$LEGACY" 2>/dev/null || true
 
 if [[ "${1:-}" == "--purge" ]]; then
-  rm -rf "${HOME}/.config/docklayout/layouts" "${HOME}/.config/docklayout/backups"
-  echo "Removed Dock Layout, saved layouts, and backups."
+  rm -rf "${HOME}/.config/docklayout/layouts" "${HOME}/.config/docklayout/backups" "${HOME}/.config/docklayout/sync.json"
+  echo "Removed Dock Layout, saved layouts, backups, and sync settings."
   exit 0
 fi
 

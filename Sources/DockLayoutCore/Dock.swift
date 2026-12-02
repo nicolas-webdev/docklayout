@@ -241,7 +241,7 @@ public struct DockLayouts {
     /// the menu bar app and the terminal command never restart the Dock or change
     /// layout files at the same time. A second caller waits for the first to
     /// finish. Not reentrant: call `store` inside `body`, not another method here.
-    private func withDockLock<T>(_ body: () throws -> T) throws -> T {
+    func withDockLock<T>(_ body: () throws -> T) throws -> T {
         try FileManager.default.createDirectory(at: store.baseDirectory, withIntermediateDirectories: true)
         let path = store.baseDirectory.appendingPathComponent(".dock.lock").path
         let descriptor = open(path, O_CREAT | O_RDWR, 0o644)

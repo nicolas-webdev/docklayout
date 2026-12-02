@@ -21,6 +21,7 @@ jobs:
         run: |
           swift run DockLayoutChecks
           scripts/check-app.sh
+          scripts/check-sync.sh
           npm test
 
       - name: Versions match
@@ -40,6 +41,7 @@ jobs:
           "dist/Dock Layout.app/Contents/Helpers/docklayout" --version
           "dist/Dock Layout.app/Contents/MacOS/DockLayout" --debug-menu
           lipo -archs "dist/Dock Layout.app/Contents/MacOS/DockLayout"
+          scripts/check-sync.sh "dist/Dock Layout.app/Contents/Helpers/docklayout"
 
       - name: Make DMG
         run: scripts/make-dmg.sh

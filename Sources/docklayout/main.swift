@@ -19,6 +19,12 @@ Usage:
   docklayout undo            Restore the Dock from before the last switch
   docklayout restart-dock    Start the Dock again if it isn't showing
 
+  docklayout sync setup <owner>/<repository>
+                             Choose a private GitHub repository to keep layouts in
+  docklayout sync            Exchange layouts with that repository
+  docklayout sync get <name> Sync, and bring back a layout deleted on this Mac
+  docklayout sync off        Forget the repository
+
 Layouts are stored in ~/.config/docklayout/layouts.
 
 """
@@ -199,6 +205,46 @@ func refreshRaycast(_ names: [String]) throws -> URL {
     return directory
 }
 
+// MARK: Sync
+
+func setUpSync(_ repository: String, with layouts: DockLayouts) throws {
+    try LayoutSync.validate(repository: repository)
+    print("""
+    This keeps your saved layouts in \(repository) on GitHub, through your own gh sign-in.
+
+    - `docklayout sync` uploads every saved layout. Layouts hold the paths of apps and
+      folders on this Mac, your user name among them, and macOS bookmark data.
+    - Anyone with access to the repository can read them. Git keeps every version that
+      was uploaded, also after you delete a layout.
+    - docklayout checks that the repository is private before each upload. It can't help
+      if you make the repository public or share it later.
+
+    Nothing is uploaded now, and only `docklayout sync` uploads later.
+
+    """)
+    print("Type yes to use \(repository): ", terminator: "")
+    guard readLine()?.trimmingCharacters(in: .whitespaces).lowercased() == "yes" else {
+        throw Failure(message: "Sync was not set up.")
+    }
+    try LayoutSync(layouts: layouts).setUp(repository)
+    print("Sync is set up with \(repository). To exchange layouts, run: docklayout sync")
+}
+
+func sync(bringingBack name: String? = nil, with layouts: DockLayouts) throws {
+    let report = try LayoutSync(layouts: layouts).sync(bringingBack: name)
+    for (names, text) in [
+        (report.uploaded, "Uploaded"),
+        (report.downloaded, "Downloaded"),
+        (report.deletedHere, "Deleted here, still on GitHub"),
+        (report.deletedThere, "Removed from GitHub, kept here"),
+    ] where !names.isEmpty {
+        print("\(text): \(names.joined(separator: ", "))")
+    }
+    if report.uploaded.isEmpty, report.downloaded.isEmpty {
+        print("Nothing to sync.")
+    }
+}
+
 func run(_ args: [String]) throws -> Int32 {
     let layouts = DockLayouts.system()
 
@@ -251,6 +297,15 @@ func run(_ args: [String]) throws -> Int32 {
     case ("restart-dock", 1):
         try layouts.restartDock()
         print("The Dock is running.")
+    case ("sync", 1):
+        try sync(with: layouts)
+    case ("sync", 2) where args[1] == "off":
+        try LayoutSync(layouts: layouts).turnOff()
+        print("Sync is off. Your layouts are still here, and on GitHub.")
+    case ("sync", 3) where args[1] == "setup":
+        try setUpSync(args[2], with: layouts)
+    case ("sync", 3) where args[1] == "get":
+        try sync(bringingBack: args[2], with: layouts)
     case ("raycast", 1):
         print(try refreshRaycast(layouts.names()).path)
     default:
