@@ -8,7 +8,7 @@
 // Installs the same native app as the DMG on the releases page, downloaded
 // from the latest GitHub release.
 
-const { spawnSync } = require("child_process");
+const { spawn, spawnSync } = require("child_process");
 const crypto = require("crypto");
 const fs = require("fs");
 const os = require("os");
@@ -126,43 +126,106 @@ function destination() {
   }
 }
 
-/** Where the old app waits while the new one takes its place. */
-function previousCopy(app) {
-  return path.join(path.dirname(app), ".Dock Layout.previous");
+// Each run keeps its temporary copies next to the app, in a folder of its own:
+//   new.app       the download, until it is in place
+//   previous.app  the old app, until the new one is in place
+//   discard.app   a copy being deleted
+//   owner         proves this installer made the folder
+// Only these are ever deleted, and only beside a valid owner file, so a folder
+// that merely has a similar name is never touched. uninstall.sh does the same.
+const workPrefix = ".docklayout-install-";
+const ownerText = `${bundleId} temporary files\n`;
+
+function makeWork(dir) {
+  const work = fs.mkdtempSync(path.join(dir, workPrefix));
+  fs.writeFileSync(path.join(work, "owner"), ownerText, { flag: "wx" });
+  return work;
 }
 
-const stagePrefix = ".docklayout-install-";
+function isOurWork(work) {
+  const folder = lstat(work);
+  const owner = lstat(path.join(work, "owner"));
+  return Boolean(
+    folder && folder.isDirectory() && folder.uid === process.getuid() &&
+    owner && owner.isFile() && fs.readFileSync(path.join(work, "owner"), "utf8") === ownerText
+  );
+}
 
-function isRunning(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return error.code !== "ESRCH";
+function discard(app, work) {
+  const condemned = path.join(work, "discard.app");
+  fs.rmSync(condemned, { recursive: true, force: true });
+  // Renamed first, so a delete that is cut off can be finished by the next run.
+  fs.renameSync(app, condemned);
+  fs.rmSync(condemned, { recursive: true, force: true });
+}
+
+/**
+ * Puts the old app back if its place is empty, then removes this run's files.
+ * Returns whether it put the app back. Call with the install lock held.
+ */
+function settle(work, app) {
+  if (!isOurWork(work)) {
+    return false;
   }
+  const previous = path.join(work, "previous.app");
+  let restored = false;
+  if (isOurApp(previous)) {
+    if (!lstat(app)) {
+      fs.renameSync(previous, app);
+      restored = true;
+    } else if (isOurApp(app)) {
+      discard(previous, work);
+    }
+  }
+  for (const name of ["new.app", "discard.app"]) {
+    fs.rmSync(path.join(work, name), { recursive: true, force: true });
+  }
+  if (fs.readdirSync(work).join() === "owner") {
+    fs.unlinkSync(path.join(work, "owner"));
+    fs.rmdirSync(work);
+  }
+  return restored;
 }
 
-/** Finishes what an install killed halfway left behind. */
+/** Finishes what an install or uninstall killed halfway left behind. */
 function recover() {
   for (const dir of appDirs) {
     for (const name of lstat(dir) ? fs.readdirSync(dir) : []) {
-      const owner = name.startsWith(stagePrefix) && parseInt(name.slice(stagePrefix.length), 10);
-      if (owner && !isRunning(owner)) {
-        fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+      if (name.startsWith(workPrefix) && settle(path.join(dir, name), path.join(dir, appName))) {
+        console.log("Put back the app from an install that didn't finish.");
       }
     }
-    const app = path.join(dir, appName);
-    const previous = previousCopy(app);
-    if (!lstat(previous)) {
-      continue;
-    }
-    if (lstat(app)) {
-      fs.rmSync(previous, { recursive: true, force: true });
-    } else if (isOurApp(previous)) {
-      fs.renameSync(previous, app);
-      console.log("Put back the app from an install that didn't finish.");
-    }
   }
+}
+
+/**
+ * Makes installs and uninstalls take turns, uninstall.sh included. Node can't
+ * lock files, so a zsh holds the lock until its input closes, which happens
+ * however this process ends. The signals it ignores are a Ctrl-C meant for us.
+ */
+async function lock() {
+  const file = path.join(home, "Library", "Caches", bundleId, "install.lock");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const script = `
+    trap '' INT TERM HUP
+    zmodload zsh/system && : >> "$1" || exit 1
+    zsystem flock -t 0 "$1" 2>/dev/null || { print busy; exit }
+    print locked
+    read -r`;
+  const holder = spawn("/bin/zsh", ["-fc", script, "lock", file], { stdio: ["pipe", "pipe", "inherit"] });
+  const answer = await new Promise((resolve, reject) => {
+    holder.on("error", reject);
+    holder.on("close", () => resolve(""));
+    holder.stdout.once("data", (data) => resolve(data.toString().trim()));
+  });
+  if (answer === "busy") {
+    throw new Error("Another Dock Layout install or uninstall is already running. Wait for it, then run this again.");
+  }
+  if (answer !== "locked") {
+    throw new Error(`Couldn't lock ${file}. Nothing was changed.`);
+  }
+  // First in, last out: everything else is cleaned up while still locked.
+  cleanups.unshift(() => holder.stdin.end());
 }
 
 function validate(app, version) {
@@ -209,29 +272,44 @@ function quit(app) {
   return state === "quit";
 }
 
-/** Swaps in the staged app by renaming. If that fails, the old app is put back. */
-function replace(staged, app) {
-  if (!lstat(app)) {
-    fs.renameSync(staged, app);
-    return;
-  }
-  const previous = previousCopy(app);
+/** Quits the app, and checks that what is there afterwards is still ours to move. */
+function quitForRemoval(app) {
   const wasRunning = quit(app);
+  if (!isOurApp(app)) {
+    throw new Error(`${app} was changed by something else. It was left alone.`);
+  }
+  return wasRunning;
+}
+
+/** Swaps in the new app by renaming. If that fails, the old app is put back. */
+function replace(work, app) {
+  const staged = path.join(work, "new.app");
+  const previous = path.join(work, "previous.app");
+  const hadApp = Boolean(lstat(app));
+  const wasRunning = hadApp && quitForRemoval(app);
   try {
-    fs.renameSync(app, previous);
-    try {
-      fs.renameSync(staged, app);
-    } catch (error) {
-      fs.renameSync(previous, app);
-      throw error;
+    if (hadApp) {
+      fs.renameSync(app, previous);
     }
+    if (lstat(app)) {
+      throw new Error(`Something else was put at ${app}.`);
+    }
+    fs.renameSync(staged, app);
   } catch (error) {
-    if (wasRunning && lstat(app)) {
+    if (hadApp && lstat(previous)) {
+      if (lstat(app)) {
+        throw new Error(
+          `${error.message}\nYour old Dock Layout is safe in ${previous}\n` +
+            `Move ${app} away and run this again to put it back.`
+        );
+      }
+      fs.renameSync(previous, app);
+    }
+    if (wasRunning) {
       spawnSync("open", [app]);
     }
     throw error;
   }
-  cleanups.push(() => fs.rmSync(previous, { recursive: true, force: true }));
 }
 
 // MARK: Terminal command
@@ -289,6 +367,7 @@ function attempt(what, step) {
 
 async function install() {
   checkMac();
+  await lock();
   recover();
   const dir = destination();
   const app = path.join(dir, appName);
@@ -306,9 +385,9 @@ async function install() {
 
   // Staged next to the destination, so the swap is a rename on one disk.
   fs.mkdirSync(dir, { recursive: true });
-  const stage = fs.mkdtempSync(path.join(dir, `${stagePrefix}${process.pid}-`));
-  cleanups.push(() => fs.rmSync(stage, { recursive: true, force: true }));
-  const staged = path.join(stage, appName);
+  const work = makeWork(dir);
+  cleanups.push(() => settle(work, app));
+  const staged = path.join(work, "new.app");
   fs.mkdirSync(mount);
   run("hdiutil", ["attach", dmg, "-nobrowse", "-readonly", "-noautoopen", "-quiet", "-mountpoint", mount]);
   cleanups.push(() => {
@@ -319,8 +398,7 @@ async function install() {
   // ditto keeps the bundle's code signature intact.
   run("ditto", [path.join(mount, appName), staged]);
   validate(staged, release.version);
-  replace(staged, app);
-  cleanUp();
+  replace(work, app);
 
   attempt("link the docklayout command", () => linkCommand(app));
   attempt("copy the tab completion", () => copyCompletion(app));
@@ -355,20 +433,26 @@ function removeIfEmpty(dir) {
   }
 }
 
-function uninstall() {
+/** The 0.2 command was a Python script that starts with this description. */
+function isLegacyCommand(file) {
+  const stat = lstat(file);
+  return Boolean(stat && stat.isFile()) && fs.readFileSync(file, "utf8").includes('"""Save and load macOS Dock layouts.');
+}
+
+async function uninstall() {
   checkMac();
+  await lock();
+  recover();
   for (const dir of appDirs) {
     const app = path.join(dir, appName);
-    const previous = previousCopy(app);
     if (isOurApp(app)) {
-      quit(app);
-      fs.rmSync(previous, { recursive: true, force: true });
-      // Out of the way in one step, so a delete that fails can be run again.
-      fs.renameSync(app, previous);
+      quitForRemoval(app);
+      const work = makeWork(dir);
+      discard(app, work);
+      settle(work, app);
     } else if (lstat(app)) {
       console.warn(`Left ${app} alone: it isn't a Dock Layout app this installer made.`);
     }
-    fs.rmSync(previous, { recursive: true, force: true });
   }
 
   const target = linkTarget(binLink);
@@ -383,8 +467,12 @@ function uninstall() {
   // Left behind by the pre-0.3 npx install.
   spawnSync("launchctl", ["bootout", `gui/${process.getuid()}/${bundleId}`], { stdio: "ignore" });
   fs.rmSync(path.join(home, "Library", "LaunchAgents", `${bundleId}.plist`), { force: true });
-  fs.rmSync(path.join(legacySupport, "DockLayout.app"), { recursive: true, force: true });
-  fs.rmSync(path.join(legacySupport, "docklayout"), { force: true });
+  if (isOurApp(path.join(legacySupport, "DockLayout.app"))) {
+    fs.rmSync(path.join(legacySupport, "DockLayout.app"), { recursive: true, force: true });
+  }
+  if (isLegacyCommand(path.join(legacySupport, "docklayout"))) {
+    fs.unlinkSync(path.join(legacySupport, "docklayout"));
+  }
   removeIfEmpty(legacySupport);
 
   console.log("Removed Dock Layout.");
@@ -405,19 +493,17 @@ function forward(args) {
 }
 
 async function main(args) {
-  if (args[0] === "uninstall") {
-    uninstall();
-  } else if (args.length > 0) {
+  if (args.length > 0 && args[0] !== "uninstall") {
     forward(args);
-  } else {
-    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
-      process.once(signal, () => {
-        cleanUp();
-        process.exit(1);
-      });
-    }
-    await install();
+    return;
   }
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+    process.once(signal, () => {
+      cleanUp();
+      process.exit(1);
+    });
+  }
+  await (args[0] === "uninstall" ? uninstall() : install());
 }
 
 main(process.argv.slice(2))

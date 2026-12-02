@@ -14,18 +14,39 @@ global.fetch = async (url) => {
   return { ok: true, arrayBuffer: async () => dmg };
 };
 
-// Fails (or dies) on the first rename that puts a new app in place.
-if (process.env.FIXTURE_RENAME) {
+// On the first rename that puts an app in place: "fail" throws, "kill" dies, and
+// "pause" waits for the test to create a file, then goes on ("pause-fail" then throws).
+const mode = process.env.FIXTURE_RENAME;
+if (mode) {
   const rename = fs.renameSync;
   let armed = true;
   fs.renameSync = (from, to) => {
     if (armed && path.basename(to) === "Dock Layout.app") {
       armed = false;
-      if (process.env.FIXTURE_RENAME === "kill") {
+      if (mode === "kill") {
         process.kill(process.pid, "SIGKILL");
       }
-      throw new Error("injected rename failure");
+      if (mode.startsWith("pause")) {
+        fs.writeFileSync(process.env.FIXTURE_PAUSED, "");
+        while (!fs.existsSync(process.env.FIXTURE_RESUME)) {
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+        }
+      }
+      if (mode.endsWith("fail")) {
+        throw new Error("injected rename failure");
+      }
     }
     return rename(from, to);
+  };
+}
+
+// Dies at the first delete in the Applications folder.
+if (process.env.FIXTURE_RM_KILLS) {
+  const rm = fs.rmSync;
+  fs.rmSync = (file, options) => {
+    if (file.startsWith(process.env.FIXTURE_RM_KILLS) && fs.existsSync(file)) {
+      process.kill(process.pid, "SIGKILL");
+    }
+    return rm(file, options);
   };
 }

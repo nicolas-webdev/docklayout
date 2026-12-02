@@ -9,7 +9,7 @@
 // INSTALLER_CLI=<file> and INSTALLER_UNINSTALL=<file> test another version of the scripts.
 // INSTALLER_DMG=<file> also installs a real DMG (into the same scratch folders).
 const assert = require("node:assert/strict");
-const { spawnSync } = require("node:child_process");
+const { spawn, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -21,8 +21,8 @@ const uninstallSource = process.env.INSTALLER_UNINSTALL || path.join(root, "unin
 const bundleId = "com.nicolaswebdev.docklayout";
 
 const realTools = {
-  "/usr/bin": ["plutil", "codesign", "readlink", "head", "id"],
-  "/bin": ["rm", "rmdir", "mkdir"],
+  "/usr/bin": ["plutil", "codesign", "readlink", "head", "id", "mktemp", "grep"],
+  "/bin": ["rm", "rmdir", "mkdir", "mv"],
 };
 
 function write(file, text, mode) {
@@ -109,12 +109,25 @@ function fixture(t) {
     FIXTURE_DMG: at("dmg"),
     ...extra,
   });
-  f.cli = (args = [], extra = {}) =>
-    spawnSync(
-      process.execPath,
-      ["--require", path.join(__dirname, "preload.js"), scratchCopy(cliSource, "cli.js"), ...args],
-      { encoding: "utf8", env: env(extra) }
-    );
+  const cliArgs = (args) => ["--require", path.join(__dirname, "preload.js"), scratchCopy(cliSource, "cli.js"), ...args];
+  f.cli = (args = [], extra = {}) => spawnSync(process.execPath, cliArgs(args), { encoding: "utf8", env: env(extra) });
+  /** Starts an upgrade and returns once the old app is moved aside and the new one isn't in place yet. */
+  f.installPaused = async (version, mode = "pause") => {
+    const paused = at("paused");
+    const resume = at("resume");
+    const child = spawn(process.execPath, cliArgs([]), {
+      stdio: "ignore",
+      env: env({ ...f.release(version), FIXTURE_RENAME: mode, FIXTURE_PAUSED: paused, FIXTURE_RESUME: resume }),
+    });
+    const exit = new Promise((resolve) => child.on("exit", resolve));
+    for (let i = 0; i < 1000 && !exists(paused); i++) await new Promise((next) => setTimeout(next, 20));
+    assert.ok(exists(paused), "the install didn't reach the swap");
+    assert.equal(exists(f.app), false);
+    return () => {
+      write(resume, "");
+      return exit;
+    };
+  };
   f.release = (version, options = {}) => {
     fs.rmSync(path.dirname(f.payload), { recursive: true, force: true });
     makeApp(f.payload, options.contains || version, options.id);
@@ -124,7 +137,7 @@ function fixture(t) {
   };
   f.install = (version, extra = {}, options = {}) => f.cli([], { ...f.release(version, options), ...extra });
   f.uninstallers = {
-    "npx uninstall": () => f.cli(["uninstall"]),
+    "npx uninstall": (extra) => f.cli(["uninstall"], extra),
     "uninstall.sh": (extra) =>
       spawnSync("/bin/zsh", ["-f", scratchCopy(uninstallSource, "uninstall.sh")], { encoding: "utf8", env: env(extra) }),
   };
@@ -218,13 +231,10 @@ test("an install killed mid-swap is recovered by the next one", (t) => {
   f.install("0.3.0");
   f.install("0.4.0", { FIXTURE_RENAME: "kill" });
   assert.equal(exists(f.app), false, "the fixture didn't stop between the two renames");
-  // Even if the retry fails, the old app is back, and only another running install's files stay.
-  const busy = path.join(f.applications, `.docklayout-install-${process.pid}-x`);
-  fs.mkdirSync(busy);
+  // Even if the retry fails, the old app is back and nothing else is left.
   assert.notEqual(f.install("0.4.0", { FIXTURE_DITTO_FAILS: "1" }).status, 0);
   assert.equal(f.version(), "0.3.0");
-  assert.deepEqual(fs.readdirSync(f.applications).sort(), [path.basename(busy), "Dock Layout.app"]);
-  fs.rmdirSync(busy);
+  assert.deepEqual(fs.readdirSync(f.applications), ["Dock Layout.app"]);
   assert.equal(f.install("0.4.0").status, 0);
   assert.equal(f.version(), "0.4.0");
 });
@@ -282,8 +292,8 @@ for (const name of ["npx uninstall", "uninstall.sh"]) {
     const f = fixture(t);
     const support = path.join(f.home, "Library", "Application Support", "docklayout");
     f.install("0.3.0");
-    write(path.join(support, "docklayout"), "old python tool");
-    write(path.join(support, "DockLayout.app", "Contents", "Info.plist"), "");
+    write(path.join(support, "docklayout"), '#!/usr/bin/env python3\n"""Save and load macOS Dock layouts.\n');
+    makeApp(path.join(support, "DockLayout.app"), "0.2.0");
     write(path.join(f.home, "Library", "LaunchAgents", `${bundleId}.plist`), "");
     const result = f.uninstallers[name]();
     assert.equal(result.status, 0, result.stderr);
@@ -312,6 +322,143 @@ for (const name of ["npx uninstall", "uninstall.sh"]) {
     assertUntouched(f);
   });
 }
+
+/** Files in places our own temporary files could be mistaken for. None of them is ours. */
+function plantForeignFiles(f) {
+  const outside = f.at("outside", "user-file.txt");
+  const files = [
+    path.join(f.applications, ".Dock Layout.previous", "user-file.txt"),
+    path.join(f.applications, ".docklayout-install-99999999-x", "user-file.txt"),
+    path.join(f.applications, ".docklayout-install-mine", "previous.app", "user-file.txt"),
+    path.join(f.applications, ".docklayout-install-mine", "new.app", "user-file.txt"),
+    path.join(f.home, "Applications", ".Dock Layout.previous", "user-file.txt"),
+    path.join(f.home, "Library", "Application Support", "docklayout", "DockLayout.app", "user-file.txt"),
+    path.join(f.home, "Library", "Application Support", "docklayout", "docklayout"),
+    outside,
+  ];
+  for (const file of files) write(file, "mine");
+  // A copy of the app someone parked under our old rollback name is still theirs.
+  makeApp(path.join(f.applications, ".Dock Layout.previous", "Contents", "kept.app"), "0.1.0");
+  fs.symlinkSync(path.dirname(outside), path.join(f.applications, ".docklayout-install-link"));
+  return () => {
+    for (const file of files) assert.ok(exists(file), `${path.relative(f.at(), file)} was deleted`);
+    assert.ok(exists(path.join(f.applications, ".docklayout-install-link")));
+  };
+}
+
+const actions = {
+  install: (f, extra) => f.install("0.4.0", extra),
+  "npx uninstall": (f, extra) => f.uninstallers["npx uninstall"](extra),
+  "uninstall.sh": (f, extra) => f.uninstallers["uninstall.sh"](extra),
+};
+
+for (const [name, act] of Object.entries(actions)) {
+  for (const installed of [false, true]) {
+    test(`${name} leaves foreign files at temporary names, ${installed ? "with" : "without"} an app installed`, (t) => {
+      const f = fixture(t);
+      if (installed) makeApp(f.app, "0.3.0");
+      const assertKept = plantForeignFiles(f);
+      for (let round = 0; round < 2; round++) {
+        const result = act(f);
+        assert.equal(result.status, 0, result.stderr);
+        assertKept();
+      }
+      assert.equal(exists(f.app), name === "install");
+    });
+  }
+
+  test(`${name} keeps a file added to an interrupted install's folder`, (t) => {
+    const f = fixture(t);
+    f.install("0.3.0");
+    f.install("0.4.0", { FIXTURE_RENAME: "kill" });
+    const work = fs.readdirSync(f.applications).find((entry) => entry.startsWith(".docklayout-install-"));
+    const mine = path.join(f.applications, work, "user-file.txt");
+    write(mine, "mine");
+    assert.equal(act(f).status, 0);
+    assert.ok(exists(mine), "the file was deleted");
+    assert.equal(exists(f.app), name === "install");
+    assert.deepEqual(fs.readdirSync(path.dirname(mine)).filter((entry) => entry.endsWith(".app")), []);
+  });
+
+  test(`${name} during another install's swap can't touch its rollback copy`, async (t) => {
+    const f = fixture(t);
+    f.install("0.3.0");
+    const finish = await f.installPaused("0.4.0", "pause-fail");
+    const result = act(f);
+    assert.notEqual(await finish(), 0);
+    assert.ok(exists(f.app), "the old app couldn't be put back");
+    assert.equal(f.version(), "0.3.0");
+    assert.notEqual(result.status, 0, "it ran at the same time");
+    assert.match(result.stderr, /already running/);
+    assert.ok(exists(f.link));
+    // The lock goes away with the process that held it.
+    assert.equal(act(f).status, 0);
+  });
+
+  test(`${name} recovers after an uninstall killed while deleting`, (t) => {
+    const f = fixture(t);
+    f.install("0.3.0");
+    f.uninstallers["npx uninstall"]({ FIXTURE_RM_KILLS: f.applications });
+    const result = act(f);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(fs.readdirSync(f.applications), name === "install" ? ["Dock Layout.app"] : []);
+  });
+}
+
+for (const name of ["npx uninstall", "uninstall.sh"]) {
+  test(`install can't start during ${name}`, (t) => {
+    const f = fixture(t);
+    f.install("0.3.0");
+    const release = f.release("0.4.0");
+    // The uninstaller is waiting for the app to quit when the install starts.
+    write(
+      f.at("bin", "osascript"),
+      `#!/bin/sh\nif [ ! -e "${f.at("inner")}" ]; then : > "${f.at("inner")}"
+      "${process.execPath}" --require "${path.join(__dirname, "preload.js")}" "${f.at("cli.js")}" > "${f.at("inner")}" 2>&1
+      fi\necho quit\n`,
+      0o755
+    );
+    const result = f.uninstallers[name](release);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(fs.readFileSync(f.at("inner"), "utf8"), /already running/);
+    assert.deepEqual(fs.readdirSync(f.applications), []);
+  });
+}
+
+test("an app that takes the destination mid-swap is kept, and so is the old app", async (t) => {
+  const f = fixture(t);
+  f.install("0.3.0");
+  const finish = await f.installPaused("0.4.0");
+  makeApp(f.app, "9.9.9", "com.example.other");
+  assert.notEqual(await finish(), 0);
+  assert.equal(f.version(), "9.9.9");
+  for (const act of Object.values(actions)) {
+    act(f);
+    assert.equal(f.version(), "9.9.9");
+  }
+  fs.rmSync(f.app, { recursive: true });
+  assert.notEqual(f.install("0.4.0", { FIXTURE_DITTO_FAILS: "1" }).status, 0);
+  assert.ok(exists(f.app), "the old app is gone");
+  assert.equal(f.version(), "0.3.0");
+});
+
+test("an app swapped for another one while the old one quits is kept", (t) => {
+  const f = fixture(t);
+  for (const name of Object.keys(actions)) {
+    fs.rmSync(f.app, { recursive: true, force: true });
+    makeApp(f.app, "0.3.0");
+    makeApp(f.at("other.app"), "9.9.9", "com.example.other");
+    // The stub for the quit script does the swapping.
+    write(
+      f.at("bin", "osascript"),
+      `#!/bin/sh\nif [ -d "${f.at("other.app")}" ]; then /bin/rm -rf "${f.app}"; /bin/mv "${f.at("other.app")}" "${f.app}"; fi\necho quit\n`,
+      0o755
+    );
+    assert.notEqual(actions[name](f).status, 0, name);
+    assert.ok(exists(f.app), `${name} deleted the other app`);
+    assert.equal(f.version(), "9.9.9", name);
+  }
+});
 
 test("a real DMG installs", { skip: !process.env.INSTALLER_DMG }, (t) => {
   const f = fixture(t);

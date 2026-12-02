@@ -26,16 +26,58 @@ function run([id, bundle]) {
 }' "$BUNDLE_ID" "$1"
 }
 
+is_ours() {
+  [[ -d "$1" && ! -L "$1" ]] \
+    && [[ "$(plutil -extract CFBundleIdentifier raw -o - "$1/Contents/Info.plist" 2>/dev/null)" == "$BUNDLE_ID" ]]
+}
+
+# The installer keeps temporary copies in .docklayout-install-* folders next to
+# the app; npm/cli.js describes them. Without a valid owner file, a folder that
+# merely has a similar name is never touched.
+OWNER="$BUNDLE_ID temporary files"
+is_our_work() {
+  [[ -d "$1" && ! -L "$1" && -O "$1" && -f "$1/owner" && ! -L "$1/owner" && "$(<"$1/owner")" == "$OWNER" ]]
+}
+
+# Deletes the temporary copies in $1, and the folder if nothing else is in it.
+clear_work() {
+  rm -rf "$1/new.app" "$1/discard.app"
+  local rest=("$1"/*(DN:t))
+  if [[ "$rest" == owner ]]; then
+    rm -f "$1/owner"
+    rmdir "$1"
+  fi
+}
+
+# Installs and uninstalls take turns. The lock ends with this process.
+LOCK="${HOME}/Library/Caches/$BUNDLE_ID/install.lock"
+mkdir -p "${LOCK:h}"
+: >> "$LOCK"
+zmodload zsh/system
+zsystem flock -t 0 "$LOCK" 2>/dev/null \
+  || { echo "Another Dock Layout install or uninstall is already running. Wait for it, then run this again." >&2; exit 1; }
+
 for app in $APPS; do
-  if [[ -d "$app" && ! -L "$app" ]] \
-     && [[ "$(plutil -extract CFBundleIdentifier raw -o - "$app/Contents/Info.plist" 2>/dev/null)" == "$BUNDLE_ID" ]]; then
+  # Left by an install or uninstall that was cut off.
+  for work in "${app:h}"/.docklayout-install-*(N/); do
+    is_our_work "$work" || continue
+    if is_ours "$work/previous.app" && { [[ ! -e "$app" && ! -L "$app" ]] || is_ours "$app"; }; then
+      rm -rf "$work/discard.app"
+      mv "$work/previous.app" "$work/discard.app"
+    fi
+    clear_work "$work"
+  done
+
+  if is_ours "$app"; then
     quit_app "$app" >/dev/null || { echo "Couldn't quit Dock Layout. Quit it from its menu, then run this again." >&2; exit 1; }
-    rm -rf "$app"
+    is_ours "$app" || { echo "$app was changed by something else. It was left alone." >&2; exit 1; }
+    work="$(mktemp -d "${app:h}/.docklayout-install-XXXXXX")"
+    print -r -- "$OWNER" > "$work/owner"
+    mv "$app" "$work/discard.app"
+    clear_work "$work"
   elif [[ -e "$app" || -L "$app" ]]; then
     echo "Left $app alone: it isn't a Dock Layout app this script can remove." >&2
   fi
-  # The old copy, if an update was cut off while deleting it.
-  rm -rf "${app:h}/.Dock Layout.previous"
 done
 
 link="${HOME}/.local/bin/docklayout"
@@ -57,8 +99,14 @@ rmdir "${completion:h}" 2>/dev/null || true
 # Left behind by the npx install (0.2 and earlier).
 launchctl bootout "gui/$(id -u)/$BUNDLE_ID" 2>/dev/null || true
 rm -f "${HOME}/Library/LaunchAgents/$BUNDLE_ID.plist"
-rm -rf "$LEGACY/DockLayout.app"
-rm -f "$LEGACY/docklayout"
+if is_ours "$LEGACY/DockLayout.app"; then
+  rm -rf "$LEGACY/DockLayout.app"
+fi
+# The 0.2 command was a Python script that starts with this description.
+if [[ -f "$LEGACY/docklayout" && ! -L "$LEGACY/docklayout" ]] \
+   && grep -qF '"""Save and load macOS Dock layouts.' "$LEGACY/docklayout"; then
+  rm -f "$LEGACY/docklayout"
+fi
 rmdir "$LEGACY" 2>/dev/null || true
 
 if [[ "${1:-}" == "--purge" ]]; then
