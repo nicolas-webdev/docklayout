@@ -1,0 +1,23 @@
+# Temporary: removed before this branch merges.
+name: Demo
+on:
+  push:
+    branches: [nicolas-webdev/docklayout-profiles]
+permissions:
+  contents: read
+jobs:
+  record:
+    if: github.repository == 'nicolas-webdev/docklayout'
+    runs-on: macos-15
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: scripts/record-demo.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: demo
+          path: .build/demo/demo.mov
+          if-no-files-found: error
+          retention-days: 1

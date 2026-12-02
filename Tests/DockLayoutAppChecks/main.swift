@@ -17,11 +17,6 @@ final class MemoryDock: DockBackend {
     func restart() throws { restarts += 1 }
 }
 
-/// main.swift in the app defines the real one.
-enum StatusIcon {
-    static func make() -> NSImage { NSImage() }
-}
-
 func expect(_ condition: Bool, _ message: String) {
     print("\(condition ? "✔" : "✘") \(message)")
     if !condition { failed = true }
