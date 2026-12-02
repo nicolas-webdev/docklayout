@@ -3,30 +3,6 @@ import DockLayoutCore
 import ServiceManagement
 
 enum Dialogs {
-    /// Asks for a layout name until it's valid or the user cancels.
-    static func askName() -> String? {
-        var message = "Name this Dock. Use letters, numbers, dots, underscores, or hyphens."
-        var suggestion = ""
-        while true {
-            let alert = makeAlert("Save Dock layout", body: message)
-            alert.addButton(withTitle: "Save")
-            alert.addButton(withTitle: "Cancel")
-            let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-            field.placeholderString = "Work"
-            field.stringValue = suggestion
-            alert.accessoryView = field
-            alert.window.initialFirstResponder = field
-            guard alert.runModal() == .alertFirstButtonReturn else { return nil }
-
-            let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            if name.isEmpty { return nil }
-            if LayoutStore.isValidName(name) { return name }
-            suggestion = name
-            message = "\"\(name)\" can't be used. Use letters, numbers, dots, underscores, or hyphens, "
-                + "starting with a letter or number (64 characters max)."
-        }
-    }
-
     /// Asks which earlier Dock to restore. Nil if the user cancels.
     static func chooseBackup(_ backups: [Backup]) -> Backup? {
         let (alert, popup) = backupChooser(backups)
@@ -65,7 +41,7 @@ enum Dialogs {
         alert.runModal()
     }
 
-    private static func makeAlert(_ title: String, body: String) -> NSAlert {
+    static func makeAlert(_ title: String, body: String) -> NSAlert {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = body
@@ -187,5 +163,25 @@ enum Migration {
         if firstLaunch || hadLegacyAgent, !LoginItem.isEnabled {
             try? LoginItem.setEnabled(true)
         }
+    }
+}
+
+enum StatusIcon {
+    /// A Dock outline with four tiles, drawn as a template image so it
+    /// follows the menu bar's light and dark appearance.
+    static func make() -> NSImage {
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
+            NSColor.black.set()
+            let bar = NSBezierPath(roundedRect: NSRect(x: 1, y: 2.5, width: 16, height: 6), xRadius: 1.6, yRadius: 1.6)
+            bar.lineWidth = 1.3
+            bar.stroke()
+            for index in 0..<4 {
+                let x = 2.6 + CGFloat(index) * 3.7
+                NSBezierPath(rect: NSRect(x: x, y: 4.1, width: 2.2, height: 2.8)).fill()
+            }
+            return true
+        }
+        image.isTemplate = true
+        return image
     }
 }

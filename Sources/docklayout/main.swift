@@ -9,8 +9,12 @@ Usage:
   docklayout save <name>     Snapshot the current Dock
   docklayout load <name>     Switch to a saved layout
   docklayout list            List saved layouts
-  docklayout active          Print the layout that matches the Dock right now
+  docklayout active          Print each layout that matches the Dock right now
   docklayout show [name]     Print a layout, or the live Dock
+  docklayout duplicate <name> <new-name>
+                             Copy a saved layout
+  docklayout rename <name> <new-name>
+                             Rename a saved layout
   docklayout delete <name>   Delete a saved layout
   docklayout undo            Restore the Dock from before the last switch
   docklayout restart-dock    Start the Dock again if it isn't showing
@@ -27,34 +31,19 @@ func printError(_ message: String) {
     FileHandle.standardError.write(Data((message + "\n").utf8))
 }
 
-func label(for item: Any) -> String {
-    guard let item = item as? [String: Any] else { return "[item]" }
-    let tile = item["tile-data"] as? [String: Any] ?? [:]
-    for key in ["file-label", "label"] {
-        if let text = tile[key] as? String, !text.trimmingCharacters(in: .whitespaces).isEmpty {
-            return text
-        }
-    }
-    guard let kind = item["tile-type"] as? String else { return "[item]" }
-    switch kind {
-    case "spacer-tile": return "— spacer —"
-    case "small-spacer-tile": return "— small spacer —"
-    case "flex-spacer-tile": return "— flexible spacer —"
-    default: return "[\(kind)]"
-    }
-}
-
 func format(_ layout: Layout, heading: String) -> String {
+    let preview = LayoutPreview(layout)
     var lines = [heading]
-    for (key, title) in [("persistent-apps", "Apps"), ("persistent-others", "Folders and stacks")] {
-        let items = layout[key] as? [Any] ?? []
+    for (title, items) in [("Apps", preview.apps), ("Folders and stacks", preview.others)] {
         lines.append("\(title) (\(items.count))")
         if items.isEmpty {
             lines.append("  (empty)")
         }
         for (index, item) in items.enumerated() {
             let number = String(index + 1)
-            lines.append("  \(String(repeating: " ", count: max(0, 2 - number.count)))\(number). \(label(for: item))")
+            let label = item.kind == .spacer ? "— \(item.label.lowercased()) —" : item.label
+            lines.append("  \(String(repeating: " ", count: max(0, 2 - number.count)))\(number). \(label)"
+                + (item.isMissing ? " (not found)" : ""))
         }
     }
     return lines.joined(separator: "\n")
@@ -240,13 +229,19 @@ func run(_ args: [String]) throws -> Int32 {
         let names = layouts.names()
         print(names.isEmpty ? "No Dock layouts saved." : names.joined(separator: "\n"))
     case ("active", 1):
-        if let name = layouts.activeName() {
+        for name in layouts.activeNames() {
             print(name)
         }
     case ("show", 1), ("current", 1):
         print(format(try layouts.liveLayout(), heading: "Live Dock"))
     case ("show", 2):
         print(format(try layouts.store.read(args[1]), heading: args[1]))
+    case ("duplicate", 3):
+        try layouts.duplicate(args[1], as: args[2])
+        print("Duplicated Dock layout: \(args[1]) → \(args[2])")
+    case ("rename", 3):
+        try layouts.rename(args[1], to: args[2])
+        print("Renamed Dock layout: \(args[1]) → \(args[2])")
     case ("delete", 2):
         try layouts.delete(args[1])
         print("Deleted Dock layout: \(args[1])")

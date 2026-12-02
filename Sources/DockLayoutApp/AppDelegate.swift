@@ -6,6 +6,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Replaced by scripts/check-app.sh, which has no one to click a dialog.
     var chooseBackup = Dialogs.chooseBackup
     var inform = Dialogs.inform
+    var confirm = Dialogs.confirm
+    var askName: (NamePrompt) -> String? = { $0.run() }
+    var showPreview: (PreviewAlert) -> Void = { $0.run() }
     private var statusItem: NSStatusItem?
     private let menu = NSMenu()
     /// Switching restarts the Dock and waits for it, which can take seconds,
@@ -54,7 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let names = layouts.names()
         // Mid-switch the Dock is restarting; no check mark beats a wrong one.
-        let active = busy ? nil : layouts.activeName()
+        let active = busy ? [] : layouts.activeNames()
 
         if names.isEmpty {
             menu.addItem(disabledItem("No layouts yet"))
@@ -62,7 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for name in names {
             let item = menuItem(name, #selector(loadLayout(_:)))
             item.representedObject = name
-            item.state = name == active ? .on : .off
+            item.state = active.contains(name) ? .on : .off
             item.isEnabled = !busy
             menu.addItem(item)
         }
@@ -77,17 +80,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let restore = menuItem("Restore Previous Dock…", #selector(restoreBackup))
         restore.isEnabled = undo.isEnabled
         menu.addItem(restore)
-        if !names.isEmpty {
-            let delete = NSMenuItem(title: "Delete Layout", action: nil, keyEquivalent: "")
-            let submenu = NSMenu()
-            for name in names {
-                let item = menuItem(name, #selector(deleteLayout(_:)))
-                item.representedObject = name
-                submenu.addItem(item)
-            }
-            delete.submenu = submenu
-            menu.addItem(delete)
-        }
+
+        // These change or read saved layouts, never the Dock. A preview only
+        // reads, so it stays available while a switch runs.
+        menu.addItem(.separator())
+        menu.addItem(submenu("Preview Layout", #selector(previewLayout(_:)), names: names, enabled: true))
+        menu.addItem(submenu("Duplicate Layout", #selector(duplicateLayout(_:)), names: names, enabled: !busy))
+        menu.addItem(submenu("Rename Layout", #selector(renameLayout(_:)), names: names, enabled: !busy))
+        menu.addItem(submenu("Delete Layout", #selector(deleteLayout(_:)), names: names, enabled: !busy))
 
         menu.addItem(.separator())
         menu.addItem(menuItem("Open Layouts Folder", #selector(openLayoutsFolder)))
@@ -108,6 +108,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return item
     }
 
+    /// One item per layout. Off when there are no layouts to choose from.
+    private func submenu(_ title: String, _ action: Selector, names: [String], enabled: Bool) -> NSMenuItem {
+        let parent = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        parent.isEnabled = enabled && !names.isEmpty
+        let submenu = NSMenu()
+        for name in names {
+            let item = menuItem(name, action)
+            item.representedObject = name
+            submenu.addItem(item)
+        }
+        parent.submenu = submenu
+        return parent
+    }
+
     private func disabledItem(_ title: String) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         item.isEnabled = false
@@ -122,15 +136,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func saveLayout() {
-        guard !busy, let typed = Dialogs.askName() else { return }
+        guard !busy, let typed = askName(NamePrompt(
+            "Save Dock layout", body: "Name this Dock. Use letters, numbers, dots, underscores, or hyphens.", button: "Save",
+            // A name in use is fine here: the next question offers to replace it.
+            problem: { NamePrompt.explain(LayoutStore.isValidName($0) ? nil : .invalidName($0)) }
+        )) else { return }
         // "work" and "Work" are the same file on a normal macOS disk, so offer
         // to replace the existing layout under its own spelling.
         var name = typed
         if let existing = layouts.store.existingName(matching: typed) {
-            guard Dialogs.confirm(
-                "Replace \(existing)?",
-                body: "This overwrites the saved Dock named \(existing).",
-                button: "Replace"
+            guard confirm(
+                "Replace \(existing)?", "This overwrites the saved Dock named \(existing).", "Replace"
             ) else { return }
             name = existing
         }
@@ -161,11 +177,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    @objc private func previewLayout(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String else { return }
+        do {
+            showPreview(PreviewAlert(name: name, preview: try layouts.preview(name)))
+        } catch {
+            inform("Couldn't preview \(name)", error.localizedDescription)
+        }
+    }
+
+    @objc private func duplicateLayout(_ sender: NSMenuItem) {
+        guard !busy, let name = sender.representedObject as? String else { return }
+        let store = layouts.store
+        guard let copy = askName(NamePrompt(
+            "Duplicate \(name)", body: "Name the copy. Your Dock doesn't change.", button: "Duplicate",
+            suggestion: store.suggestedCopyName(of: name),
+            problem: { NamePrompt.explain(store.problem(withNewName: $0)) }
+        )) else { return }
+        inBackground("Couldn't duplicate \(name)") {
+            try $0.duplicate(name, as: copy)
+            return .switched
+        }
+    }
+
+    @objc private func renameLayout(_ sender: NSMenuItem) {
+        guard !busy, let name = sender.representedObject as? String else { return }
+        let store = layouts.store
+        guard let newName = askName(NamePrompt(
+            "Rename \(name)", body: "Choose a new name. Your Dock doesn't change.", button: "Rename",
+            suggestion: name, current: name,
+            problem: { NamePrompt.explain(store.problem(withNewName: $0, renaming: name)) }
+        )) else { return }
+        inBackground("Couldn't rename \(name)") {
+            try $0.rename(name, to: newName)
+            return .switched
+        }
+    }
+
     @objc private func deleteLayout(_ sender: NSMenuItem) {
-        guard let name = sender.representedObject as? String,
-              Dialogs.confirm("Delete \(name)?", body: "The saved Dock named \(name) will be removed.", button: "Delete")
+        guard !busy, let name = sender.representedObject as? String,
+              confirm("Delete \(name)?", "The saved Dock named \(name) will be removed.", "Delete")
         else { return }
-        attempt("Couldn't delete \(name)") { try layouts.delete(name) }
+        inBackground("Couldn't delete \(name)") {
+            try $0.delete(name)
+            return .switched
+        }
     }
 
     @objc private func openLayoutsFolder() {
@@ -196,7 +252,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.terminate(nil)
     }
 
-    /// Runs a Dock change off the main thread, one at a time, and reports
+    /// Runs a change that takes the Dock lock off the main thread, one at a time, and reports
     /// any error back on the main thread. `unchanged` is shown when the Dock
     /// already had the requested layout, since nothing visible happens then.
     private func inBackground(
@@ -227,13 +283,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func printDebugMenu() {
-        let active = layouts.activeName()
+        let active = layouts.activeNames()
         let names = layouts.names()
         if names.isEmpty {
             print("(none)")
         }
         for name in names {
-            print(name == active ? "* \(name)" : "  \(name)")
+            print(active.contains(name) ? "* \(name)" : "  \(name)")
         }
     }
 }
