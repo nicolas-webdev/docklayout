@@ -3,7 +3,7 @@
 ## 0.3.1
 
 **Installing with `npx`**
-- The new app is downloaded next to the old one and checked before it takes its place: checksum, bundle ID, version, signature, and that its command runs. If that fails, the old app stays. If an install is cut off, the next one puts the old app back first.
+- The new app is downloaded to a temporary folder, staged next to the installed copy, and checked before it takes its place: checksum, bundle ID, version, signature, and that its command runs. If that fails, the old app stays. If an install is cut off, the next one puts the old app back first.
 - Apps, commands and files the installer didn't make are left alone, when installing and when uninstalling.
 - Your shell profile is never edited. Tab completion for zsh is optional: the installer prints the two lines to add.
 
