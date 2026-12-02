@@ -1,6 +1,6 @@
 {
   "name": "docklayout",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Save and switch macOS Dock layouts from a menu bar icon or the terminal",
   "bin": {
     "docklayout": "npm/cli.js"
