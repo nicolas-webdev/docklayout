@@ -218,9 +218,13 @@ test("an install killed mid-swap is recovered by the next one", (t) => {
   f.install("0.3.0");
   f.install("0.4.0", { FIXTURE_RENAME: "kill" });
   assert.equal(exists(f.app), false, "the fixture didn't stop between the two renames");
-  // Even if the retry fails, the old app is back.
+  // Even if the retry fails, the old app is back, and only another running install's files stay.
+  const busy = path.join(f.applications, `.docklayout-install-${process.pid}-x`);
+  fs.mkdirSync(busy);
   assert.notEqual(f.install("0.4.0", { FIXTURE_DITTO_FAILS: "1" }).status, 0);
   assert.equal(f.version(), "0.3.0");
+  assert.deepEqual(fs.readdirSync(f.applications).sort(), [path.basename(busy), "Dock Layout.app"]);
+  fs.rmdirSync(busy);
   assert.equal(f.install("0.4.0").status, 0);
   assert.equal(f.version(), "0.4.0");
 });

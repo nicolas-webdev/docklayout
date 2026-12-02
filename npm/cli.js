@@ -131,9 +131,26 @@ function previousCopy(app) {
   return path.join(path.dirname(app), ".Dock Layout.previous");
 }
 
+const stagePrefix = ".docklayout-install-";
+
+function isRunning(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code !== "ESRCH";
+  }
+}
+
 /** Finishes what an install killed halfway left behind. */
 function recover() {
   for (const dir of appDirs) {
+    for (const name of lstat(dir) ? fs.readdirSync(dir) : []) {
+      const owner = name.startsWith(stagePrefix) && parseInt(name.slice(stagePrefix.length), 10);
+      if (owner && !isRunning(owner)) {
+        fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+      }
+    }
     const app = path.join(dir, appName);
     const previous = previousCopy(app);
     if (!lstat(previous)) {
@@ -289,7 +306,7 @@ async function install() {
 
   // Staged next to the destination, so the swap is a rename on one disk.
   fs.mkdirSync(dir, { recursive: true });
-  const stage = fs.mkdtempSync(path.join(dir, ".docklayout-install-"));
+  const stage = fs.mkdtempSync(path.join(dir, `${stagePrefix}${process.pid}-`));
   cleanups.push(() => fs.rmSync(stage, { recursive: true, force: true }));
   const staged = path.join(stage, appName);
   fs.mkdirSync(mount);
