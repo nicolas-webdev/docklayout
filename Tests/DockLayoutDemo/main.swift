@@ -127,7 +127,8 @@ draw(full)
     for info in above where info[kCGWindowOwnerPID as String] as? Int32 != getpid() {
         guard let bounds = info[kCGWindowBounds as String] as? NSDictionary,
               let rect = CGRect(dictionaryRepresentation: bounds), rect.intersects(area),
-              info[kCGWindowOwnerName as String] as? String != "Window Server"
+              // The pointer, and the recorder's own outline of the region.
+              !["Window Server", "screencapture"].contains(info[kCGWindowOwnerName as String] as? String)
         else { continue }
         print("error: \(info[kCGWindowOwnerName as String] ?? "another app") covers the demo")
         exit(1)
