@@ -4,6 +4,12 @@ Save a macOS Dock and switch back to it from a menu bar icon, or from the termin
 
 macOS still has no Dock profiles. Dock Layout snapshots the apps, folders, stacks, and spacers currently on your Dock, then puts that exact row back when you ask. Icon size, autohide, magnification, and hot corners are left alone.
 
+<img src="docs/demo.gif" width="720" alt="The Dock holds ten apps and a folder. Choosing Focus in the Dock Layout menu leaves three apps. Choosing Undo Last Switch brings all ten and the folder back.">
+
+*Full, then Focus, then Undo, in 20 seconds. This is the app's own menu and switching code in a demo build: the layouts are made up, and the Dock is a drawing of one held in memory. On your Mac the real Dock changes, and disappears for a moment while it restarts.*
+
+[Install it](#install)
+
 ## Install
 
 You need macOS 13 or newer, on Apple silicon or Intel. Pick either way; both install the same app.
@@ -151,6 +157,7 @@ The version lives in `Sources/DockLayoutCore/Version.swift`. Pushing a `v*` tag 
 | `Sources/DockLayoutCore` | Reads and writes the Dock preferences and the layout files |
 | `Sources/DockLayoutApp` | The menu bar app |
 | `Sources/docklayout` | The terminal command |
+| `Tests/DockLayoutDemo` | The demo above. `scripts/record-demo.sh` records it, on a macOS 15 CI runner only |
 
 ## License
 
