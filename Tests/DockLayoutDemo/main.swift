@@ -130,7 +130,8 @@ draw(full)
               // The pointer, and the recorder's own outline of the region.
               !["Window Server", "screencapture"].contains(info[kCGWindowOwnerName as String] as? String)
         else { continue }
-        print("error: \(info[kCGWindowOwnerName as String] ?? "another app") covers the demo")
+        print("error: \(info[kCGWindowOwnerName as String] ?? "another app") covers the demo: "
+            + "layer \(info[kCGWindowLayer as String] ?? "?"), alpha \(info[kCGWindowAlpha as String] ?? "?"), \(rect), demo \(area)")
         exit(1)
     }
 }
