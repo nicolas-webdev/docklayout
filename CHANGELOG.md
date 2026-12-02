@@ -2,7 +2,7 @@
 
 ## 0.4.0
 
-- **Cloud Sync** in the menu bar uses your existing `gh` sign-in and a dedicated private GitHub repository. Connecting only checks the repository. Choose **Sync Now** or run `docklayout sync` to exchange saved layouts, including full app and folder paths and bookmark data.
+- **Cloud Sync** in the menu bar uses your existing `gh` sign-in and a dedicated private GitHub repository. Connecting checks and saves the repository choice. Saved layouts are exchanged only when you choose **Sync Now** or run `docklayout sync`. They include full app and folder paths and bookmark data.
 - **Layout Groups** organize saved layouts on each Mac. Removing a group moves its layouts to **Ungrouped** and preserves the layouts. Existing saved layouts and restore points carry over.
 - **Check for Updates…** finds the latest stable GitHub release and verifies the downloaded public disk image against its published size and SHA-256. You choose whether to open the verified disk image and replace the app yourself.
 - The app is ad-hoc signed and the disk image is not notarized. macOS may require first-open approval in **System Settings → Privacy & Security**.
