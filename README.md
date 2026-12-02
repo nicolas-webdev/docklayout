@@ -117,7 +117,7 @@ Setup explains the above, asks, and checks the repository. Nothing is uploaded u
 
 - **Edited on one Mac:** the other one gets the new version at its next sync.
 - **Edited on both**, or two different layouts with the same name at the first sync: the sync stops before changing anything, and prints the commands that keep both.
-- **Deleted or renamed:** this stays on the Mac where you did it. The layout under its old name remains on GitHub and on your other Macs, and isn't brought back to this one. Delete it on each Mac. `docklayout sync get <name>` brings it back. To remove it from GitHub's current version too, delete its entry from `docklayout-layouts.json` there. A Mac that still has it keeps it, and doesn't upload it again.
+- **Deleted or renamed:** this stays on the Mac where you did it. The layout under its old name remains on GitHub and on your other Macs, and isn't brought back to this one. Delete it on each Mac. `docklayout sync get <name>` brings it back. To remove it from GitHub's current version too, delete its entry from `docklayout-layouts.json` there. A Mac that still has it keeps it, and doesn't upload it again. Changing only capitals in a name stops the sync until you change it back.
 - **Interrupted, offline, or two Macs at once:** nothing is overwritten. Run it again.
 - **Repository renamed or moved:** sync stops until you run setup with the new name.
 

@@ -151,7 +151,9 @@ test("two Macs exchange layouts, byte for byte", (t) => {
   assert.equal(world.uploads, 0, "setup uploads nothing");
   assert.match(a.ok("sync"), /Uploaded: Text, Work\n/);
 
+  // A Mac where docklayout never ran has none of its folders.
   const b = world.mac("b");
+  fs.rmSync(b.base, { recursive: true });
   b.setUp();
   assert.match(b.ok("sync"), /Downloaded: Text, Work\n/);
   assert.deepEqual(b.read("Work"), work);
