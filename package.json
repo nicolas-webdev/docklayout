@@ -5,6 +5,9 @@
   "bin": {
     "docklayout": "npm/cli.js"
   },
+  "scripts": {
+    "test": "node --test Tests/installer/installer.test.js"
+  },
   "files": [
     "npm/cli.js",
     "LICENSE",
