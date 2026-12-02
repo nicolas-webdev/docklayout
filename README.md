@@ -33,7 +33,7 @@ Coming from an older `npx` install? Install either way and open the app once. It
 
 ## Menu bar
 
-- Each saved layout is a menu item. Choose one and the Dock switches. The Dock disappears for a moment while it restarts, and the app waits until it's back.
+- Choose a saved layout and the Dock switches. Short lists are right in the menu. Longer lists are under **Ungrouped**, and grouped libraries are under **Layouts**. The Dock disappears for a moment while it restarts, and the app waits until it's back.
 - If the Dock ever isn't running, the menu shows **Restart It** at the top.
 - The menu and the terminal take turns: a switch started in one waits for a switch running in the other.
 - A check mark sits on each layout that matches the Dock right now. An unchanged copy matches too.
@@ -43,6 +43,9 @@ Coming from an older `npx` install? Install either way and open the app once. It
 - **Preview Layout** lists what a saved layout holds, in Dock order, with spacers labeled and missing apps marked. It only reads the file, so your Dock stays as it is.
 - **Duplicate Layout** copies a saved layout under a new name, and **Rename Layout** gives it another one. Neither touches the Dock or replaces a layout that already has the name.
 - **Delete Layout** removes a saved layout.
+- **Layout Groups** creates, renames, and removes groups, and moves a saved layout between a group and **Ungrouped**. Removing a group moves its layouts to **Ungrouped**. An assignment follows its layout when renamed, and a duplicate starts in the same group. Group assignments stay on each Mac.
+- **Cloud Sync** shows your connected repository and lets you configure, sync, or disconnect. See [Sync between Macs](#sync-between-macs).
+- **Check for Updates…** compares your installed version with the latest stable GitHub release. If there's a newer release, **Download Update…** downloads its disk image and checks the published SHA-256. Choose **Open Disk Image** to replace the app yourself.
 - **Open Layouts Folder** shows the saved files in Finder.
 - **Install Command Line Tool…** links `docklayout` into `~/.local/bin` (see below).
 - **Start at Login** is on after install. It also appears in System Settings → General → Login Items.
@@ -106,14 +109,16 @@ Optional, and off until you set it up. `docklayout sync` keeps your saved layout
 - docklayout checks that the repository is private before every upload. It can't help if you make it public or add people later.
 - Backups, settings, and the Dock you have now are never uploaded.
 
-You need [GitHub's `gh` command](https://cli.github.com), signed in with `gh auth login`, and an empty private repository used for nothing else. docklayout uses that sign-in through `gh` and never sees or stores the token. Create the repository [on GitHub](https://github.com/new), then on each Mac:
+You need [GitHub's `gh` command](https://cli.github.com), signed in with `gh auth login`, and a private repository dedicated to Dock Layout. Dock Layout uses that sign-in through `gh`. Create the repository [on GitHub](https://github.com/new), then choose **Cloud Sync → Configure…** on each Mac. Read the opt-in warning and connect. Choose **Sync Now** whenever you want to exchange layouts.
+
+The same setup is available in the terminal:
 
 ```bash
 docklayout sync setup <owner>/<repository>
 docklayout sync
 ```
 
-Setup explains the above, asks, and checks the repository. Nothing is uploaded until the second command. After that, run `docklayout sync` whenever you want to exchange changes. It only changes layout files. Your Dock stays as it is until you load a layout.
+Setup checks the repository. Uploads happen only when you choose **Sync Now** or run `docklayout sync`. Your Dock stays as it is until you load a layout. Group assignments stay on each Mac.
 
 - **Edited on one Mac:** the other one gets the new version at its next sync.
 - **Edited on both**, or two different layouts with the same name at the first sync: the sync stops before changing anything, and prints the commands that keep both.
@@ -121,7 +126,7 @@ Setup explains the above, asks, and checks the repository. Nothing is uploaded u
 - **Interrupted, offline, or two Macs at once:** nothing is overwritten. Run it again.
 - **Repository renamed or moved:** sync stops until you run setup with the new name.
 
-`docklayout sync off` forgets the repository and leaves all layouts where they are. If you set it up again later, layouts you had deleted on this Mac come back. A repository can hold 200 layouts, 8 MB in all.
+**Disconnect…** or `docklayout sync off` forgets the repository on that Mac and leaves all layouts where they are. If you set it up again later, layouts you had deleted on this Mac come back. A repository can hold 200 layouts, 8 MB in all.
 
 ## What is saved
 
@@ -132,7 +137,7 @@ Two arrays from the Dock preferences, and nothing else:
 
 Each tile's bookmark data is stored as-is. The tool does not rebuild the Dock from a list of app names, so order and spacers survive.
 
-Saved layouts live in `~/.config/docklayout/layouts/<name>.plist` on your Mac. They can contain paths to apps on that computer. docklayout uploads them only if you set up [sync](#sync-between-macs), and only when you run `docklayout sync`.
+Saved layouts live in `~/.config/docklayout/layouts/<name>.plist` on your Mac. They can contain paths to apps on that computer. Dock Layout uploads them only when you set up [sync](#sync-between-macs) and choose **Sync Now** or run `docklayout sync`.
 
 ```bash
 export DOCKLAYOUT_DIR="$HOME/.config/docklayout"

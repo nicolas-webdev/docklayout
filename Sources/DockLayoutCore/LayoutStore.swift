@@ -159,13 +159,22 @@ public struct LayoutStore {
         if let clash = existingName(matching: name), clash != name {
             throw DockLayoutError.nameTaken(existing: clash)
         }
-        try writePlist(layout, to: url(for: name))
+        if exists(name) {
+            try writePlist(layout, to: url(for: name))
+        } else {
+            try updateGroups({ $0.assignments[name] = nil }) {
+                try writePlist(layout, to: url(for: name))
+            }
+        }
     }
 
     public func delete(_ name: String) throws {
         try Self.validate(name)
         guard exists(name) else { throw DockLayoutError.notFound(name) }
-        try FileManager.default.removeItem(at: url(for: name))
+        let source = savedSpelling(of: name)
+        try updateGroups({ $0.assignments[source] = nil }) {
+            try FileManager.default.removeItem(at: url(for: source))
+        }
     }
 
     /// Why a layout can't take `newName`, or nil if it can. When `source` is
@@ -191,7 +200,11 @@ public struct LayoutStore {
     func duplicate(_ name: String, as newName: String) throws {
         if let problem = problem(withNewName: newName) { throw problem }
         _ = try read(name)
-        try add(try Data(contentsOf: url(for: name)), as: newName)
+        let source = savedSpelling(of: name)
+        let data = try Data(contentsOf: url(for: source))
+        try updateGroups({ $0.assignments[newName] = $0.assignments[source] }) {
+            try add(data, as: newName)
+        }
     }
 
     /// Writes a layout file's bytes as they are, replacing the layout with that name if there is one.
@@ -201,7 +214,9 @@ public struct LayoutStore {
         if exists(name) {
             try data.write(to: url(for: name), options: .atomic)
         } else {
-            try add(data, as: name)
+            try updateGroups({ $0.assignments[name] = nil }) {
+                try add(data, as: name)
+            }
         }
     }
 
@@ -218,10 +233,19 @@ public struct LayoutStore {
         try Self.validate(name)
         guard exists(name) else { throw DockLayoutError.notFound(name) }
         // On most Macs "work" also finds a layout saved as "Work".
-        let saved = names()
-        let source = saved.contains(name) ? name : existingName(matching: name) ?? name
+        let source = savedSpelling(of: name)
         if let problem = problem(withNewName: newName, renaming: source) { throw problem }
-        try move(url(for: source), to: newName)
+        try updateGroups({ metadata in
+            let group = metadata.assignments.removeValue(forKey: source)
+            metadata.assignments[newName] = group
+        }) {
+            try move(url(for: source), to: newName)
+        }
+    }
+
+    private func savedSpelling(of name: String) -> String {
+        let saved = names()
+        return saved.contains(name) ? name : saved.first { $0.lowercased() == name.lowercased() } ?? name
     }
 
     /// Moves a file to `newName`, failing rather than replacing whatever is there.

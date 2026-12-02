@@ -3,6 +3,29 @@ import DockLayoutCore
 import ServiceManagement
 
 enum Dialogs {
+    static func chooseGroup(_ name: String, _ groups: GroupedLayouts) -> GroupChoice? {
+        let (alert, popup) = groupChooser(name, groups)
+        guard alert.runModal() == .alertFirstButtonReturn, popup.indexOfSelectedItem >= 0 else { return nil }
+        return GroupChoice(name: popup.selectedItem?.representedObject as? String)
+    }
+
+    static func groupChooser(_ name: String, _ groups: GroupedLayouts) -> (NSAlert, NSPopUpButton) {
+        let alert = makeAlert("Move \(name) to Group", body: "Group assignments stay on this Mac.")
+        alert.addButton(withTitle: "Move")
+        alert.addButton(withTitle: "Cancel")
+        let popup = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 280, height: 26))
+        popup.addItem(withTitle: "Ungrouped")
+        for group in groups.groups {
+            popup.addItem(withTitle: group.name)
+            popup.lastItem?.representedObject = group.name
+            if group.layouts.contains(name) { popup.select(popup.lastItem) }
+        }
+        popup.setAccessibilityLabel("Destination group")
+        alert.accessoryView = popup
+        alert.window.initialFirstResponder = popup
+        return (alert, popup)
+    }
+
     /// Asks which earlier Dock to restore. Nil if the user cancels.
     static func chooseBackup(_ backups: [Backup]) -> Backup? {
         let (alert, popup) = backupChooser(backups)
@@ -29,10 +52,14 @@ enum Dialogs {
     }
 
     static func confirm(_ title: String, body: String, button: String) -> Bool {
+        confirmation(title, body: body, button: button).runModal() == .alertFirstButtonReturn
+    }
+
+    static func confirmation(_ title: String, body: String, button: String) -> NSAlert {
         let alert = makeAlert(title, body: body)
         alert.addButton(withTitle: button)
         alert.addButton(withTitle: "Cancel")
-        return alert.runModal() == .alertFirstButtonReturn
+        return alert
     }
 
     static func inform(_ title: String, body: String) {
@@ -50,6 +77,10 @@ enum Dialogs {
         NSApp.activate(ignoringOtherApps: true)
         return alert
     }
+}
+
+struct GroupChoice {
+    let name: String?
 }
 
 enum LoginItem {
