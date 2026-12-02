@@ -125,6 +125,8 @@ draw(full)
 @MainActor final class Recorder: NSObject, SCRecordingOutputDelegate, SCStreamDelegate {
     private var stream: SCStream?
 
+    nonisolated override init() { super.init() }
+
     func start(_ file: String) async throws {
         let content = try await SCShareableContent.currentProcess
         guard let display = content.displays.first, content.windows.contains(where: { Int($0.windowID) == window.windowNumber }),
@@ -148,7 +150,11 @@ draw(full)
         self.stream = stream
     }
 
-    func finish() { Task { try await stream?.stopCapture() } }
+    func finish() {
+        Task {
+            do { try await stream?.stopCapture() } catch { print("error: \(error)"); exit(1) }
+        }
+    }
 
     nonisolated func recordingOutputDidFinishRecording(_ output: SCRecordingOutput) { print("done"); exit(0) }
     nonisolated func recordingOutput(_ output: SCRecordingOutput, didFailWithError error: Error) { print("error: \(error)"); exit(1) }
