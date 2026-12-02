@@ -1,8 +1,10 @@
 // Plays the README demo: the app's own menu and switching code, with made-up
 // layouts and an in-memory Dock drawn in a window. Nothing here reads or
-// changes the real Dock. Run by scripts/record-demo.sh, on CI only.
+// changes the real Dock. It films its own windows and can't see any others.
+// Run by scripts/record-demo.sh, on CI only.
 import AppKit
 import DockLayoutCore
+import ScreenCaptureKit
 
 guard ProcessInfo.processInfo.environment["CI"] == "true", CommandLine.arguments.count == 2 else {
     print("error: run scripts/record-demo.sh on a CI runner")
@@ -48,7 +50,7 @@ menu.delegate = delegate
 
 let size = NSSize(width: 860, height: 620)
 let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
-window.level = .statusBar // above the real Dock, below menus
+window.level = .floating
 window.backgroundColor = NSColor(srgbRed: 0.16, green: 0.32, blue: 0.36, alpha: 1)
 window.center()
 let root = window.contentView!
@@ -118,23 +120,41 @@ func draw(_ layout: Layout) {
 dock.changed = draw
 draw(full)
 
-/// The recording may hold only this process's windows.
-@MainActor func stopIfCovered() {
-    let mine = CGWindowID(window.windowNumber)
-    let above = CGWindowListCopyWindowInfo([.optionOnScreenAboveWindow], mine) as? [[String: Any]] ?? []
-    let top = NSScreen.screens[0].frame.height
-    let area = NSRect(x: window.frame.minX, y: top - window.frame.maxY, width: size.width, height: size.height)
-    for info in above where info[kCGWindowOwnerPID as String] as? Int32 != getpid() {
-        guard let bounds = info[kCGWindowBounds as String] as? NSDictionary,
-              let rect = CGRect(dictionaryRepresentation: bounds), rect.intersects(area),
-              // The pointer, and the recorder's own outline of the region.
-              !["Window Server", "screencapture"].contains(info[kCGWindowOwnerName as String] as? String)
-        else { continue }
-        print("error: \(info[kCGWindowOwnerName as String] ?? "another app") covers the demo: "
-            + "layer \(info[kCGWindowLayer as String] ?? "?"), alpha \(info[kCGWindowAlpha as String] ?? "?"), \(rect), demo \(area)")
-        exit(1)
+/// Films this process's windows, menus included. `currentProcess` offers nothing
+/// else, which is why it needs no screen recording permission.
+@MainActor final class Recorder: NSObject, SCRecordingOutputDelegate, SCStreamDelegate {
+    private var stream: SCStream?
+
+    func start(_ file: String) async throws {
+        let content = try await SCShareableContent.currentProcess
+        guard let display = content.displays.first, content.windows.contains(where: { Int($0.windowID) == window.windowNumber }),
+              let me = content.applications.first(where: { $0.processID == getpid() })
+        else { throw CocoaError(.featureUnsupported) }
+        let filter = SCContentFilter(display: display, including: [me], exceptingWindows: [])
+        let configuration = SCStreamConfiguration()
+        configuration.sourceRect = CGRect(
+            x: window.frame.minX, y: NSScreen.screens[0].frame.height - window.frame.maxY, width: size.width, height: size.height
+        )
+        configuration.width = Int(size.width * 2)
+        configuration.height = Int(size.height * 2)
+        configuration.showsCursor = false
+        configuration.minimumFrameInterval = CMTime(value: 1, timescale: 30)
+        let output = SCRecordingOutputConfiguration()
+        output.outputURL = URL(fileURLWithPath: file)
+        output.outputFileType = .mov
+        let stream = SCStream(filter: filter, configuration: configuration, delegate: self)
+        try stream.addRecordingOutput(SCRecordingOutput(configuration: output, delegate: self))
+        try await stream.startCapture()
+        self.stream = stream
     }
+
+    func finish() { Task { try await stream?.stopCapture() } }
+
+    nonisolated func recordingOutputDidFinishRecording(_ output: SCRecordingOutput) { print("done"); exit(0) }
+    nonisolated func recordingOutput(_ output: SCRecordingOutput, didFailWithError error: Error) { print("error: \(error)"); exit(1) }
+    nonisolated func stream(_ stream: SCStream, didStopWithError error: Error) { print("error: \(error)"); exit(1) }
 }
+let recorder = Recorder()
 
 func press(_ code: UInt16, _ characters: String) {
     for type in [NSEvent.EventType.keyDown, .keyUp] {
@@ -164,17 +184,23 @@ func expectActive(_ name: String) -> () -> Void {
 let steps: [(TimeInterval, () -> Void)] = [
     (2.5, open), (1.4, down), (0.7, down), (1.0, enter), (0.8, expectActive("Focus")),
     (2.4, open), (1.2, down), (0.4, down), (0.4, down), (0.4, down), (0.4, down), (1.1, enter), (0.8, expectActive("Full")),
-    (2.0, open), (2.4, escape), (1.0, { print("done"); exit(0) }),
+    (2.0, open), (2.4, escape), (1.0, { MainActor.assumeIsolated { recorder.finish() } }),
 ]
 
 window.makeKeyAndOrderFront(nil)
 NSApp.activate(ignoringOtherApps: true)
-var at: TimeInterval = 3 // lets the recorder start
-for (wait, action) in steps {
-    at += wait
-    RunLoop.main.add(Timer(timeInterval: at, repeats: false) { _ in action() }, forMode: .common)
+Task { @MainActor in
+    do {
+        try await Task.sleep(for: .seconds(1))
+        try await recorder.start(CommandLine.arguments[1])
+    } catch {
+        print("error: can't film the demo: \(error)")
+        exit(1)
+    }
+    var at: TimeInterval = 0
+    for (wait, action) in steps {
+        at += wait
+        RunLoop.main.add(Timer(timeInterval: at, repeats: false) { _ in action() }, forMode: .common)
+    }
 }
-RunLoop.main.add(Timer(timeInterval: 0.2, repeats: true) { _ in MainActor.assumeIsolated { stopIfCovered() } }, forMode: .common)
-let region = "\(Int(window.frame.minX)),\(Int(NSScreen.screens[0].frame.height - window.frame.maxY)),\(Int(size.width)),\(Int(size.height))"
-try region.write(toFile: CommandLine.arguments[1], atomically: true, encoding: .utf8)
 NSApp.run()
