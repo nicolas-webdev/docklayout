@@ -16,5 +16,5 @@ swiftc -parse-as-library -emit-library -static -emit-module -module-name DockLay
   -emit-module-path "$WORK/DockLayoutCore.swiftmodule" -o "$WORK/libDockLayoutCore.a" \
   Sources/DockLayoutCore/*.swift
 swiftc -module-name DockLayoutAppChecks -I "$WORK" -L "$WORK" -lDockLayoutCore -o "$WORK/checks" \
-  Sources/DockLayoutApp/{AppDelegate,LayoutDialogs,Support}.swift Tests/DockLayoutAppChecks/main.swift
-"$WORK/checks"
+  Sources/DockLayoutApp/[A-Z]*.swift Tests/DockLayoutAppChecks/main.swift
+DOCKLAYOUT_FIXTURE_NODE="$(command -v node)" "$WORK/checks"

@@ -14,6 +14,7 @@ final class NamePrompt: NSObject, NSTextFieldDelegate {
 
     init(
         _ title: String, body: String, button: String, suggestion: String = "", current: String? = nil,
+        fieldLabel: String = "Layout name", placeholder: String = "Work",
         problem: @escaping (String) -> String?
     ) {
         alert = Dialogs.makeAlert(title, body: body)
@@ -24,8 +25,8 @@ final class NamePrompt: NSObject, NSTextFieldDelegate {
         alert.addButton(withTitle: button)
         alert.addButton(withTitle: "Cancel")
         field.stringValue = suggestion
-        field.placeholderString = "Work"
-        field.setAccessibilityLabel("Layout name")
+        field.placeholderString = placeholder
+        field.setAccessibilityLabel(fieldLabel)
         field.delegate = self
         note.frame = NSRect(x: 0, y: 0, width: 280, height: 32)
         note.font = .systemFont(ofSize: NSFont.smallSystemFontSize)

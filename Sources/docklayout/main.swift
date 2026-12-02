@@ -209,19 +209,7 @@ func refreshRaycast(_ names: [String]) throws -> URL {
 
 func setUpSync(_ repository: String, with layouts: DockLayouts) throws {
     try LayoutSync.validate(repository: repository)
-    print("""
-    This keeps your saved layouts in \(repository) on GitHub, through your own gh sign-in.
-
-    - `docklayout sync` uploads every saved layout. Layouts hold the paths of apps and
-      folders on this Mac, your user name among them, and macOS bookmark data.
-    - Anyone with access to the repository can read them. Git keeps every version that
-      was uploaded, also after you delete a layout.
-    - docklayout checks that the repository is private before each upload. It can't help
-      if you make the repository public or share it later.
-
-    Nothing is uploaded now, and only `docklayout sync` uploads later.
-
-    """)
+    print(LayoutSync.setupWarning(for: repository) + "\n")
     print("Type yes to use \(repository): ", terminator: "")
     guard readLine()?.trimmingCharacters(in: .whitespaces).lowercased() == "yes" else {
         throw Failure(message: "Sync was not set up.")

@@ -14,7 +14,7 @@ swiftc -parse-as-library -emit-library -static -emit-module -module-name DockLay
   -emit-module-path "$WORK/DockLayoutCore.swiftmodule" -o "$WORK/libDockLayoutCore.a" \
   Sources/DockLayoutCore/*.swift
 swiftc -module-name DockLayoutDemo -I "$WORK" -L "$WORK" -lDockLayoutCore -o "$WORK/demo" \
-  Sources/DockLayoutApp/{AppDelegate,LayoutDialogs,Support}.swift Tests/DockLayoutDemo/main.swift
+  Sources/DockLayoutApp/[A-Z]*.swift Tests/DockLayoutDemo/main.swift
 
 # The file is only named demo.mov once the demo says every step worked.
 "$WORK/demo" "$WORK/recording.mov"

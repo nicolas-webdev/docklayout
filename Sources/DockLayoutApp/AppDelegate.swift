@@ -2,13 +2,24 @@ import AppKit
 import DockLayoutCore
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    private let layouts: DockLayouts
+    let layouts: DockLayouts
     /// Replaced by scripts/check-app.sh, which has no one to click a dialog.
     var chooseBackup = Dialogs.chooseBackup
     var inform = Dialogs.inform
     var confirm = Dialogs.confirm
     var askName: (NamePrompt) -> String? = { $0.run() }
     var showPreview: (PreviewAlert) -> Void = { $0.run() }
+    var chooseGroup = Dialogs.chooseGroup
+    var openUpdate: (URL) -> Bool = { NSWorkspace.shared.open($0) }
+    var dockIsRunning = { SystemDock.isRunning }
+    var loginIsEnabled = { LoginItem.isEnabled }
+    let cloudSync: LayoutSync
+    let updater: UpdateClient
+    let installedVersion: String
+    let syncQueue = DispatchQueue(label: "com.nicolaswebdev.docklayout.sync")
+    var syncProgress: String?
+    var syncStatus: String?
+    var updateProgress: String?
     private var statusItem: NSStatusItem?
     private let menu = NSMenu()
     /// Switching restarts the Dock and waits for it, which can take seconds,
@@ -18,8 +29,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         didSet { statusItem?.button?.appearsDisabled = busy }
     }
 
-    init(layouts: DockLayouts = .system()) {
+    init(layouts: DockLayouts = .system(), github: GitHubTransport = GitHubCLI.menuBar(),
+         updater: UpdateClient = UpdateClient(),
+         installedVersion: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+            ?? DockLayoutVersion.current) {
         self.layouts = layouts
+        self.cloudSync = LayoutSync(layouts: layouts, github: github)
+        self.updater = updater
+        self.installedVersion = installedVersion
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -51,23 +68,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if busy {
             menu.addItem(disabledItem("Switching the Dock…"))
             menu.addItem(.separator())
-        } else if !SystemDock.isRunning {
+        } else if !dockIsRunning() {
             menu.addItem(menuItem("The Dock isn't running. Restart It", #selector(restartDock)))
             menu.addItem(.separator())
         }
-        let names = layouts.names()
+        let library = layouts.store.groupedLayouts()
         // Mid-switch the Dock is restarting; no check mark beats a wrong one.
         let active = busy ? [] : layouts.activeNames()
 
-        if names.isEmpty {
+        if library.isEmpty {
             menu.addItem(disabledItem("No layouts yet"))
-        }
-        for name in names {
-            let item = menuItem(name, #selector(loadLayout(_:)))
-            item.representedObject = name
-            item.state = active.contains(name) ? .on : .off
-            item.isEnabled = !busy
-            menu.addItem(item)
+        } else if library.groups.isEmpty {
+            addLayoutItems(to: menu, library: library, action: #selector(loadLayout(_:)), enabled: !busy, active: active)
+        } else {
+            menu.addItem(layoutMenu("Layouts", #selector(loadLayout(_:)), library: library, enabled: !busy, active: active))
         }
 
         menu.addItem(.separator())
@@ -84,45 +98,83 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // These change or read saved layouts, never the Dock. A preview only
         // reads, so it stays available while a switch runs.
         menu.addItem(.separator())
-        menu.addItem(submenu("Preview Layout", #selector(previewLayout(_:)), names: names, enabled: true))
-        menu.addItem(submenu("Duplicate Layout", #selector(duplicateLayout(_:)), names: names, enabled: !busy))
-        menu.addItem(submenu("Rename Layout", #selector(renameLayout(_:)), names: names, enabled: !busy))
-        menu.addItem(submenu("Delete Layout", #selector(deleteLayout(_:)), names: names, enabled: !busy))
+        menu.addItem(layoutMenu("Preview Layout", #selector(previewLayout(_:)), library: library, enabled: true))
+        menu.addItem(layoutMenu("Duplicate Layout", #selector(duplicateLayout(_:)), library: library, enabled: !busy))
+        menu.addItem(layoutMenu("Rename Layout", #selector(renameLayout(_:)), library: library, enabled: !busy))
+        menu.addItem(layoutMenu("Delete Layout", #selector(deleteLayout(_:)), library: library, enabled: !busy))
+        menu.addItem(groupsMenu(library))
 
+        menu.addItem(.separator())
+        menu.addItem(cloudMenu())
+        if let updateProgress {
+            menu.addItem(disabledItem(updateProgress))
+        } else {
+            menu.addItem(menuItem("Check for Updates…", #selector(checkForUpdates)))
+        }
         menu.addItem(.separator())
         menu.addItem(menuItem("Open Layouts Folder", #selector(openLayoutsFolder)))
         let cli = menuItem("Install Command Line Tool…", #selector(installCommandLineTool))
         cli.state = CommandLineTool.isInstalled ? .on : .off
         menu.addItem(cli)
         let login = menuItem("Start at Login", #selector(toggleLogin))
-        login.state = LoginItem.isEnabled ? .on : .off
+        login.state = loginIsEnabled() ? .on : .off
         menu.addItem(login)
 
         menu.addItem(.separator())
         menu.addItem(menuItem("Quit Dock Layout", #selector(quit), key: "q"))
     }
 
-    private func menuItem(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
+    func menuItem(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
         item.target = self
         return item
     }
 
-    /// One item per layout. Off when there are no layouts to choose from.
-    private func submenu(_ title: String, _ action: Selector, names: [String], enabled: Bool) -> NSMenuItem {
-        let parent = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        parent.isEnabled = enabled && !names.isEmpty
-        let submenu = NSMenu()
-        for name in names {
-            let item = menuItem(name, action)
-            item.representedObject = name
-            submenu.addItem(item)
-        }
+    func submenu(_ title: String, enabled: Bool = true, items: (NSMenu) -> Void) -> NSMenuItem {
+        let parent = disabledItem(title)
+        let submenu = NSMenu(title: title)
+        submenu.autoenablesItems = false
+        items(submenu)
         parent.submenu = submenu
+        parent.isEnabled = enabled
         return parent
     }
 
-    private func disabledItem(_ title: String) -> NSMenuItem {
+    func layoutMenu(_ title: String, _ action: Selector, library: GroupedLayouts, enabled: Bool,
+                    active: [String] = []) -> NSMenuItem {
+        submenu(title, enabled: enabled && !library.isEmpty) {
+            addLayoutItems(to: $0, library: library, action: action, enabled: enabled, active: active)
+        }
+    }
+
+    private func addLayoutItems(to menu: NSMenu, library: GroupedLayouts, action: Selector, enabled: Bool,
+                                active: [String]) {
+        for group in library.groups where !group.layouts.isEmpty {
+            menu.addItem(submenu(group.name, enabled: enabled) {
+                addItems(to: $0, names: group.layouts, action: action, enabled: enabled, active: active)
+            })
+        }
+        guard !library.ungrouped.isEmpty else { return }
+        if !library.groups.isEmpty || library.ungrouped.count > 8 {
+            menu.addItem(submenu("Ungrouped", enabled: enabled) {
+                addItems(to: $0, names: library.ungrouped, action: action, enabled: enabled, active: active)
+            })
+        } else {
+            addItems(to: menu, names: library.ungrouped, action: action, enabled: enabled, active: active)
+        }
+    }
+
+    func addItems(to menu: NSMenu, names: [String], action: Selector, enabled: Bool, active: [String] = []) {
+        for name in names {
+            let item = menuItem(name, action)
+            item.representedObject = name
+            item.state = active.contains(name) ? .on : .off
+            item.isEnabled = enabled
+            menu.addItem(item)
+        }
+    }
+
+    func disabledItem(_ title: String) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         item.isEnabled = false
         return item
@@ -255,7 +307,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Runs a change that takes the Dock lock off the main thread, one at a time, and reports
     /// any error back on the main thread. `unchanged` is shown when the Dock
     /// already had the requested layout, since nothing visible happens then.
-    private func inBackground(
+    func inBackground(
         _ title: String, unchanged: String? = nil, _ work: @escaping (DockLayouts) throws -> SwitchResult
     ) {
         guard !busy else { return }

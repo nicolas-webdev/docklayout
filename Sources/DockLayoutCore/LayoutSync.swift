@@ -204,6 +204,31 @@ public struct LayoutSync {
         try SyncRemote.validate(name: repository)
     }
 
+    /// The same opt-in text in the terminal and the menu bar.
+    public static func setupWarning(for repository: String, fromMenu: Bool = false) -> String {
+        let warning = """
+        This keeps your saved layouts in \(repository) on GitHub, through your own gh sign-in.
+
+        - `docklayout sync` uploads every saved layout. Layouts hold the paths of apps and
+          folders on this Mac, your user name among them, and macOS bookmark data.
+        - Anyone with access to the repository can read them. Git keeps every version that
+          was uploaded, also after you delete a layout.
+        - docklayout checks that the repository is private before each upload. It can't help
+          if you make the repository public or share it later.
+
+        Nothing is uploaded now, and only \(fromMenu ? "Sync Now or `docklayout sync`" : "`docklayout sync`") uploads later.
+        """
+        guard fromMenu else { return warning }
+        return warning.replacingOccurrences(of: "\n  ", with: " ")
+            .replacingOccurrences(of: "\n- ", with: "\n• ")
+            .replacingOccurrences(of: "`", with: "")
+    }
+
+    /// Reads the atomically replaced local configuration without contacting GitHub.
+    public func configuredRepository() throws -> String? {
+        try readState()?.state.repository.name
+    }
+
     /// Checks the repository and remembers it. Uploads nothing.
     public func setUp(_ name: String) throws {
         let repository = try remote.find(name)
@@ -220,10 +245,11 @@ public struct LayoutSync {
     /// Forgets the repository. Layouts stay as they are, here and on GitHub.
     public func turnOff() throws {
         try layouts.withDockLock {
-            do {
-                try FileManager.default.removeItem(at: stateURL)
-            } catch CocoaError.fileNoSuchFile {
-                throw SyncError.notSetUp
+            // Sync state is one file. Never recursively remove a directory
+            // if something else was put at that path.
+            guard unlink(stateURL.path) == 0 else {
+                if errno == ENOENT { throw SyncError.notSetUp }
+                throw SyncError.unsafeFile(stateURL.path)
             }
         }
     }
