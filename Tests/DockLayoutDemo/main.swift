@@ -48,7 +48,7 @@ let menu = NSMenu()
 menu.autoenablesItems = false
 menu.delegate = delegate
 
-let size = NSSize(width: 860, height: 620)
+let size = NSSize(width: 720, height: 500)
 let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
 window.level = .floating
 window.backgroundColor = NSColor(srgbRed: 0.16, green: 0.32, blue: 0.36, alpha: 1)
@@ -61,6 +61,13 @@ caption.textColor = .white
 caption.frame = NSRect(x: 24, y: size.height - 41, width: 500, height: 18)
 root.addSubview(caption)
 
+/// The saved layout that matches the in-memory Dock, as the app works it out.
+let active = NSTextField(labelWithString: "")
+active.font = .systemFont(ofSize: 40, weight: .semibold)
+active.textColor = .white
+active.frame = NSRect(x: 22, y: size.height - 100, width: 400, height: 50)
+root.addSubview(active)
+
 final class Opener: NSObject {
     @objc func open(_ sender: NSButton) {
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: -6), in: sender)
@@ -70,7 +77,7 @@ let opener = Opener()
 let button = NSButton(image: StatusIcon.make(), target: opener, action: #selector(Opener.open))
 button.isBordered = false
 button.contentTintColor = .white
-button.frame = NSRect(x: 560, y: size.height - 46, width: 28, height: 28)
+button.frame = NSRect(x: 440, y: size.height - 46, width: 28, height: 28)
 root.addSubview(button)
 
 let shelf = NSStackView()
@@ -94,6 +101,7 @@ func fixed(_ view: NSView, width: CGFloat, height: CGFloat) -> NSView {
 }
 
 func draw(_ layout: Layout) {
+    active.stringValue = store.names(matching: layout).joined(separator: ", ")
     shelf.arrangedSubviews.forEach { $0.removeFromSuperview() }
     let preview = LayoutPreview(layout)
     for item in preview.apps {
@@ -197,7 +205,7 @@ window.makeKeyAndOrderFront(nil)
 NSApp.activate(ignoringOtherApps: true)
 Task { @MainActor in
     do {
-        try await Task.sleep(for: .seconds(1))
+        try await Task.sleep(for: .seconds(4)) // app icons load in the background
         try await recorder.start(CommandLine.arguments[1])
     } catch {
         print("error: can't film the demo: \(error)")
