@@ -48,7 +48,7 @@ menu.delegate = delegate
 
 let size = NSSize(width: 860, height: 620)
 let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
-window.level = .floating
+window.level = .statusBar // above the real Dock, below menus
 window.backgroundColor = NSColor(srgbRed: 0.16, green: 0.32, blue: 0.36, alpha: 1)
 window.center()
 let root = window.contentView!
@@ -119,7 +119,7 @@ dock.changed = draw
 draw(full)
 
 /// The recording may hold only this process's windows.
-func stopIfCovered() {
+@MainActor func stopIfCovered() {
     let mine = CGWindowID(window.windowNumber)
     let above = CGWindowListCopyWindowInfo([.optionOnScreenAboveWindow], mine) as? [[String: Any]] ?? []
     let top = NSScreen.screens[0].frame.height
@@ -172,7 +172,7 @@ for (wait, action) in steps {
     at += wait
     RunLoop.main.add(Timer(timeInterval: at, repeats: false) { _ in action() }, forMode: .common)
 }
-RunLoop.main.add(Timer(timeInterval: 0.2, repeats: true) { _ in stopIfCovered() }, forMode: .common)
+RunLoop.main.add(Timer(timeInterval: 0.2, repeats: true) { _ in MainActor.assumeIsolated { stopIfCovered() } }, forMode: .common)
 let region = "\(Int(window.frame.minX)),\(Int(NSScreen.screens[0].frame.height - window.frame.maxY)),\(Int(size.width)),\(Int(size.height))"
 try region.write(toFile: CommandLine.arguments[1], atomically: true, encoding: .utf8)
 NSApp.run()
