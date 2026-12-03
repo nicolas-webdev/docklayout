@@ -1,14 +1,17 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/brand/lockup-light.svg">
-  <img src="docs/brand/lockup-fallback.svg" width="282" height="57" alt="RubberDock">
+  <source media="(max-width: 600px)" srcset="docs/brand/hero-compact.svg">
+  <img src="docs/brand/hero-wide.svg" width="838" alt="RubberDock, a yellow rubber duck riding a cobalt ripple">
 </picture>
 
 # Save and switch your macOS Dock layouts
 
+[Download](https://github.com/nicolas-webdev/docklayout/releases) · [Watch the demo](#demo)
+
 RubberDock snapshots the apps, folders, stacks, and spacers on your Dock. Choose a saved layout from the menu bar or the terminal to restore that exact row. RubberDock leaves icon size, autohide, magnification, and hot corners as you set them.
 
 *Formerly Dock Layout. Current downloads still appear as Dock Layout on macOS.*
+
+<a name="demo"></a>
 
 <img src="docs/demo.gif" width="720" alt="The Dock holds ten apps and a folder. Choosing Focus in the Dock Layout menu leaves three apps. Choosing Undo Last Switch brings all ten and the folder back.">
 
