@@ -1,8 +1,14 @@
-# docklayout
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/brand/lockup-light.svg">
+  <img src="docs/brand/lockup-fallback.svg" width="282" height="57" alt="RubberDock">
+</picture>
 
-Save a macOS Dock and switch back to it from a menu bar icon, or from the terminal.
+# Save and switch your macOS Dock layouts
 
-macOS still has no Dock profiles. Dock Layout snapshots the apps, folders, stacks, and spacers currently on your Dock, then puts that exact row back when you ask. Icon size, autohide, magnification, and hot corners are left alone.
+RubberDock snapshots the apps, folders, stacks, and spacers on your Dock. Choose a saved layout from the menu bar or the terminal to restore that exact row. RubberDock leaves icon size, autohide, magnification, and hot corners as you set them.
+
+*Formerly Dock Layout. Current downloads still appear as Dock Layout on macOS.*
 
 <img src="docs/demo.gif" width="720" alt="The Dock holds ten apps and a folder. Choosing Focus in the Dock Layout menu leaves three apps. Choosing Undo Last Switch brings all ten and the folder back.">
 
@@ -195,3 +201,5 @@ The version lives in `Sources/DockLayoutCore/Version.swift`. Pushing a `v*` tag 
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+The [RubberDock brand kit](docs/brand/) includes editable artwork and export guidance.
