@@ -3,6 +3,19 @@ import Foundation
 /// What a layout puts on the Dock, in order, for people to read. Building one
 /// only looks at the files it names; it never touches the Dock.
 public struct LayoutPreview: Equatable {
+    public enum FallbackLabel {
+        case spacer, smallSpacer, flexibleSpacer, item
+
+        public var english: String {
+            switch self {
+            case .spacer: return "Spacer"
+            case .smallSpacer: return "Small spacer"
+            case .flexibleSpacer: return "Flexible spacer"
+            case .item: return "[item]"
+            }
+        }
+    }
+
     public struct Item: Equatable {
         public enum Kind: Equatable { case app, folder, file, link, spacer, unknown }
 
@@ -18,14 +31,14 @@ public struct LayoutPreview: Equatable {
     /// Folders, stacks, files and links, right of the Dock's divider.
     public let others: [Item]
 
-    public init(_ layout: Layout) {
-        apps = (layout["persistent-apps"] as? [Any] ?? []).map(Item.init(tile:))
-        others = (layout["persistent-others"] as? [Any] ?? []).map(Item.init(tile:))
+    public init(_ layout: Layout, fallbackLabel: (FallbackLabel) -> String = { $0.english }) {
+        apps = (layout["persistent-apps"] as? [Any] ?? []).map { Item(tile: $0, fallbackLabel: fallbackLabel) }
+        others = (layout["persistent-others"] as? [Any] ?? []).map { Item(tile: $0, fallbackLabel: fallbackLabel) }
     }
 }
 
 extension LayoutPreview.Item {
-    init(tile: Any) {
+    init(tile: Any, fallbackLabel: (LayoutPreview.FallbackLabel) -> String) {
         let tile = tile as? [String: Any] ?? [:]
         let data = tile["tile-data"] as? [String: Any] ?? [:]
         let type = tile["tile-type"] as? String
@@ -34,9 +47,11 @@ extension LayoutPreview.Item {
             .compactMap { data[$0] as? String }
             .first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
 
-        let spacers = ["spacer-tile": "Spacer", "small-spacer-tile": "Small spacer", "flex-spacer-tile": "Flexible spacer"]
+        let spacers: [String: LayoutPreview.FallbackLabel] = [
+            "spacer-tile": .spacer, "small-spacer-tile": .smallSpacer, "flex-spacer-tile": .flexibleSpacer,
+        ]
         if let type, let spacer = spacers[type] {
-            self.init(kind: .spacer, label: name ?? spacer, location: nil, isMissing: false)
+            self.init(kind: .spacer, label: name ?? fallbackLabel(spacer), location: nil, isMissing: false)
             return
         }
 
@@ -52,7 +67,8 @@ extension LayoutPreview.Item {
         }
         self.init(
             kind: kind,
-            label: name ?? location.map { $0.deletingPathExtension().lastPathComponent } ?? type.map { "[\($0)]" } ?? "[item]",
+            label: name ?? location.map { $0.deletingPathExtension().lastPathComponent }
+                ?? type.map { "[\($0)]" } ?? fallbackLabel(.item),
             location: location,
             isMissing: location.map { $0.isFileURL && !FileManager.default.fileExists(atPath: $0.path) } ?? false
         )

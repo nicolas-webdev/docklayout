@@ -74,11 +74,11 @@ private struct PlistHash {
 }
 
 /// The one file kept on GitHub: every layout's name and exact bytes.
-enum SyncSnapshot {
-    static let path = "docklayout-layouts.json"
-    static let maxLayouts = 200
+public enum SyncSnapshot {
+    public static let path = "docklayout-layouts.json"
+    public static let maxLayouts = 200
     /// The layouts' own bytes, together.
-    static let maxBytes = 8 << 20
+    public static let maxBytes = 8 << 20
     /// The file, where those bytes are base64.
     static let maxFileBytes = 12 << 20
     private static let format = "docklayout-layouts"
@@ -96,28 +96,27 @@ enum SyncSnapshot {
 
     /// Accepts only what `encode` can write.
     static func decode(_ data: Data) throws -> [String: LayoutFile] {
-        func bad(_ reason: String) -> SyncError { .badSnapshot(reason) }
-        guard data.count <= maxFileBytes else { throw bad("it is too large") }
+        guard data.count <= maxFileBytes else { throw SyncError.badSnapshot(.tooLarge) }
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               root["format"] as? String == format, let found = root["version"] as? Int
-        else { throw bad("it isn't a Dock Layout file") }
-        guard found == version else { throw bad("it has version \(found), and this docklayout reads version \(version)") }
+        else { throw SyncError.badSnapshot(.invalidFormat) }
+        guard found == version else { throw SyncError.badSnapshot(.version(found: found, supported: version)) }
         guard Set(root.keys) == ["format", "version", "layouts"], let entries = root["layouts"] as? [[String: Any]]
-        else { throw bad("it has unexpected contents") }
-        guard entries.count <= maxLayouts else { throw bad("it holds too many layouts") }
+        else { throw SyncError.badSnapshot(.unexpectedContents) }
+        guard entries.count <= maxLayouts else { throw SyncError.badSnapshot(.tooManyLayouts) }
 
         var layouts: [String: LayoutFile] = [:]
         var taken: Set<String> = []
         for entry in entries {
             guard Set(entry.keys) == ["name", "plist"], let name = entry["name"] as? String,
                   let encoded = entry["plist"] as? String, LayoutStore.isValidName(name)
-            else { throw bad("it has an entry that isn't a named layout") }
-            guard taken.insert(name.lowercased()).inserted else { throw bad("it holds \(name) twice") }
+            else { throw SyncError.badSnapshot(.unnamedLayout) }
+            guard taken.insert(name.lowercased()).inserted else { throw SyncError.badSnapshot(.duplicate(name)) }
             guard let file = Data(base64Encoded: encoded).flatMap(LayoutFile.init)
-            else { throw bad("\(name) isn't a Dock layout") }
+            else { throw SyncError.badSnapshot(.invalidLayout(name)) }
             layouts[name] = file
         }
-        guard fits(layouts) else { throw bad("it is too large") }
+        guard fits(layouts) else { throw SyncError.badSnapshot(.tooLarge) }
         return layouts
     }
 

@@ -20,7 +20,6 @@ jobs:
       - name: Test
         run: |
           swift run DockLayoutChecks
-          scripts/check-app.sh
           scripts/check-sync.sh
           npm test
 
@@ -35,6 +34,9 @@ jobs:
 
       - name: Build app
         run: scripts/build-app.sh
+
+      - name: Test native app and packaged localizations
+        run: scripts/check-app.sh "dist/Dock Layout.app"
 
       - name: Smoke test the bundled CLI
         run: |

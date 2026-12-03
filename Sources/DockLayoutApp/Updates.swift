@@ -22,24 +22,13 @@ struct ReleaseVersion: Comparable, CustomStringConvertible {
     var description: String { numbers.map(String.init).joined(separator: ".") }
 }
 
-enum UpdateError: LocalizedError {
+enum UpdateError: Error {
     case invalidRelease
     case missingAsset(ReleaseVersion)
     case http(Int)
     case unsafeRedirect
     case size
     case checksum
-
-    var errorDescription: String? {
-        switch self {
-        case .invalidRelease: return "GitHub did not return a stable Dock Layout version."
-        case .missingAsset(let version): return "Version \(version) has no verifiable Dock Layout disk image."
-        case .http(let status): return "GitHub returned HTTP \(status)."
-        case .unsafeRedirect: return "GitHub redirected to an unexpected address."
-        case .size: return "The disk image or release response has an unexpected size."
-        case .checksum: return "The disk image does not match the published SHA-256 checksum."
-        }
-    }
 }
 
 struct UpdateCheck {

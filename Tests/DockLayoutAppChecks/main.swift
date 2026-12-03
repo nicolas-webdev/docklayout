@@ -5,6 +5,15 @@ import AppKit
 import CryptoKit
 import DockLayoutCore
 
+let resourcePath = CommandLine.arguments[1]
+let resources = Bundle(path: resourcePath)!
+if CommandLine.arguments.count == 4, CommandLine.arguments[2] == "--read-language",
+   let defaults = UserDefaults(suiteName: CommandLine.arguments[3]) {
+    let localization = L10n(defaults: defaults, resources: resources, preferences: { ["ja-JP"] })
+    print("\(localization.selection.rawValue):\(localization.language)")
+    exit(0)
+}
+
 final class MemoryDock: DockBackend {
     var layout: Layout
     var applied = 0
@@ -24,6 +33,9 @@ func expect(_ condition: Bool, _ message: String) {
 }
 
 var failed = false
+let languageSuite = "com.nicolaswebdev.docklayout.tests.\(UUID())"
+let languageDefaults = UserDefaults(suiteName: languageSuite)!
+L10n.current = L10n(defaults: languageDefaults, resources: resources, preferences: { ["en-US"] })
 let folder = FileManager.default.temporaryDirectory.appendingPathComponent("docklayout-app-\(UUID().uuidString)")
 let dock = MemoryDock("Now")
 let layouts = DockLayouts(store: LayoutStore(baseDirectory: folder), dock: dock)
@@ -99,7 +111,8 @@ delegate.chooseBackup = { backups in
 }
 click("Restore Previous Dock…")
 titles.forEach { print("    \($0)") }
-expect(titles == Backup.titles(for: layouts.backups().suffix(3)) && Set(titles).count == 3, "backups are listed newest first, each distinct")
+expect(titles == Backup.titles(for: layouts.backups().suffix(3), locale: L10n.current.locale) && Set(titles).count == 3,
+       "backups are listed newest first, each distinct")
 expect(layoutsEqual(dock.layout, MemoryDock.layout("Oldest")), "the chosen backup is on the Dock")
 expect(layouts.backups().count == 4, "the replaced Dock was backed up")
 expect(informed.isEmpty, "no message after a real switch")
@@ -440,6 +453,7 @@ macA.confirm = { title, warning, button in
     expect(warning.contains("macOS bookmark data") && warning.contains("Git keeps every version") &&
            warning.contains("Anyone with access") && warning.contains("Nothing is uploaded now"),
            "connecting presents the privacy, access, and repository history warning")
+    expect(warning == LayoutSync.setupWarning(for: "me/docks", fromMenu: true), "English consent preserves every disclosure")
     snapshot(Dialogs.confirmation(title, body: warning, button: button), "sync-opt-in")
     return false
 }
@@ -656,6 +670,216 @@ if ProcessInfo.processInfo.environment["LIVE_UPDATE_CHECK"] == "1" {
     expect(opened.count == 2, "live read-only GitHub check verifies the published DMG through the real HTTPS transport")
     if opened.count != 2 { print(updateMessages.last ?? "No update status reported") }
 }
+
+// MARK: Localization against the app's catalogs
+
+func catalog(_ language: String) throws -> [String: String] {
+    let url = resources.url(forResource: "Localizable", withExtension: "strings", subdirectory: nil,
+                            localization: language)!
+    return try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil) as! [String: String]
+}
+
+let english = try catalog("en")
+let japanese = try catalog("ja")
+expect(Set(english.keys) == Set(japanese.keys) && !english.isEmpty, "English and Japanese have complete key parity")
+let placeholderPattern = try NSRegularExpression(pattern: #"%[1-9][0-9]*\$(?:@|ld)"#)
+func placeholders(_ value: String) -> [String] {
+    placeholderPattern.matches(in: value, range: NSRange(value.startIndex..., in: value)).compactMap { match in
+        Range(match.range, in: value).map { String(value[$0]) }
+    }.sorted()
+}
+let sourceDirectory = URL(fileURLWithPath: "Sources/DockLayoutApp", isDirectory: true)
+let source = try FileManager.default.contentsOfDirectory(at: sourceDirectory, includingPropertiesForKeys: nil)
+    .filter { $0.pathExtension == "swift" }
+    .map { try String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n")
+let keyPattern = try NSRegularExpression(pattern: #"\b(?:text|runSync)\("([a-z]+\.[A-Za-z]+)"|(?:failure|success): "([a-z]+\.[A-Za-z]+)"|updateProgress = "(update\.[A-Za-z]+)""#)
+let referenced = Set(keyPattern.matches(in: source, range: NSRange(source.startIndex..., in: source)).flatMap { match in
+    (1..<match.numberOfRanges).compactMap { Range(match.range(at: $0), in: source).map { String(source[$0]) } }
+})
+expect(referenced.isSubset(of: Set(english.keys)) && english.keys.allSatisfy { source.contains("\"\($0)\"") },
+       "both catalogs cover the app's referenced keys without unused entries")
+let wrongFormats = english.keys.sorted().filter { key in
+    guard let en = english[key], let ja = japanese[key], !en.isEmpty, !ja.isEmpty else { return true }
+    return placeholders(en) != placeholders(ja) || [en, ja].contains { value in
+        placeholderPattern.stringByReplacingMatches(in: value, range: NSRange(value.startIndex..., in: value),
+                                                     withTemplate: "").contains("%")
+    }
+}
+expect(wrongFormats.isEmpty, "argument types, positions, and occurrences match: \(wrongFormats)")
+
+func relaunchSelection() throws -> String {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
+    process.arguments = [resourcePath, "--read-language", languageSuite]
+    let pipe = Pipe()
+    process.standardOutput = pipe
+    try process.run()
+    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    expect(process.terminationStatus == 0, "the separate preference reader exits normally")
+    return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
+let languageDock = MemoryDock("Current")
+let languageStore = DockLayouts(store: LayoutStore(baseDirectory: folder.appendingPathComponent("language")),
+                               dock: languageDock)
+let languageApp = fixtureApp(languageStore)
+let longName = String(repeating: "Project-", count: 8)
+let groupName = "長いグループ名・" + String(repeating: "会議と制作", count: 6)
+try languageStore.store.write(full, as: longName)
+try languageStore.createGroup(groupName)
+try languageStore.createGroup("グループなし")
+try languageStore.moveLayout(longName, toGroup: groupName)
+let saved = try Data(contentsOf: languageStore.store.url(for: longName))
+let groupsPath = languageStore.store.baseDirectory.appendingPathComponent("groups.json")
+let savedGroups = try Data(contentsOf: groupsPath)
+let networkBefore = try Data(contentsOf: githubRequests)
+
+expect(item(["Language", "System Default"], in: languageApp)?.state == .on, "English system default is marked in the menu")
+click(["Language", "日本語"], in: languageApp)
+expect(item(["言語", "日本語"], in: languageApp)?.state == .on &&
+       item(["言語", "English"], in: languageApp)?.state == .off &&
+       item(["言語", "システムのデフォルト"], in: languageApp)?.state == .off,
+       "Japanese takes effect immediately on an English system and marks exactly one choice")
+expect(try relaunchSelection() == "ja:ja", "the explicit Japanese preference persists across process launches")
+expect(item(["レイアウト", groupName, longName], in: languageApp)?.representedObject as? String == longName,
+       "group and layout names are identical in the Japanese menu")
+expect(item("直前の切り替えを取り消す", in: languageApp)?.isEnabled == false &&
+       item("以前の Dock を復元…", in: languageApp)?.isEnabled == false,
+       "Japanese Undo and Restore preserve enabled state")
+expect(item("ログイン時に起動", in: languageApp)?.state == .off &&
+       item("Dock Layout を終了", in: languageApp)?.keyEquivalent == "q", "utility actions retain state and shortcut")
+
+languageApp.askName = { prompt in
+    expect(prompt.alert.messageText == "Dock レイアウトを保存" &&
+           prompt.field.accessibilityLabel() == "レイアウト名" &&
+           prompt.alert.buttons.map(\.title) == ["保存", "キャンセル"] &&
+           prompt.alert.buttons.last?.keyEquivalent == "\u{1b}", "Japanese Save localizes its title, field, buttons and Escape")
+    type("name with spaces", into: prompt)
+    expect(!prompt.alert.buttons[0].isEnabled && prompt.note.stringValue.contains("半角英数字"),
+           "Japanese validation keeps invalid names disabled")
+    let room = prompt.note.sizeThatFits(NSSize(width: prompt.note.frame.width, height: .greatestFiniteMagnitude))
+    expect(room.height <= prompt.note.frame.height,
+           "Japanese validation fits the available height")
+    snapshot(prompt.alert, "ja-save-validation")
+    return nil
+}
+click("現在の Dock を保存…", in: languageApp)
+languageApp.askName = { prompt in
+    expect(prompt.alert.messageText.contains(longName) && prompt.alert.buttons[0].title == "複製" &&
+           prompt.field.cell?.usesSingleLineMode == true,
+           "Japanese Duplicate preserves the full layout name")
+    snapshot(prompt.alert, "ja-duplicate-long")
+    return nil
+}
+click(["レイアウトを複製", groupName, longName], in: languageApp)
+languageApp.confirm = { title, body, button in
+    expect(title == "「\(longName)」を削除しますか？" && body.contains(longName) && button == "削除",
+           "Japanese Delete keeps the complete name in the confirmation")
+    snapshot(Dialogs.confirmation(title, body: body, button: button), "ja-delete-long")
+    return false
+}
+click(["レイアウトを削除", groupName, longName], in: languageApp)
+languageApp.showPreview = { preview in
+    expect(preview.table.accessibilityLabel() == "「\(longName)」、Dock の表示順" &&
+           preview.alert.buttons.map(\.title) == ["完了"] &&
+           preview.alert.informativeText.contains("1 件"), "Japanese Preview localizes its accessibility label and missing count")
+    let labels = preview.rows.compactMap { row -> String? in
+        if case .item(let item) = row { return item.label }
+        return nil
+    }
+    expect(labels.contains("Mail") && labels.contains("スペーサー") && labels.contains("小さいスペーサー"),
+           "Japanese Preview localizes generated spacer labels and keeps app names")
+    snapshot(preview.alert, "ja-preview-long")
+}
+click(["レイアウトをプレビュー", groupName, longName], in: languageApp)
+let (groupAlert, groupPopup) = Dialogs.groupChooser(longName, languageStore.store.groupedLayouts())
+expect(groupPopup.accessibilityLabel() == "移動先のグループ" && groupPopup.selectedItem?.representedObject as? String == groupName &&
+       groupPopup.itemArray.filter { $0.title == "グループなし" }.count == 2,
+       "the localized chooser preserves group identity even when a saved group matches the Ungrouped label")
+snapshot(groupAlert, "ja-group-long")
+let (backupAlert, backupPopup) = Dialogs.backupChooser(layouts.backups())
+expect(backupAlert.buttons.map(\.title) == ["復元", "キャンセル"] &&
+       backupPopup.accessibilityLabel() == "以前の Dock、新しい順" &&
+       backupPopup.itemTitles == Backup.titles(for: layouts.backups(), locale: Locale(identifier: "ja")) &&
+       backupPopup.itemTitles != Backup.titles(for: layouts.backups(), locale: Locale(identifier: "en")) &&
+       backupPopup.selectedItem?.representedObject as? Backup == layouts.backups().first,
+       "Japanese Restore formats dates and retains backup identity")
+snapshot(backupAlert, "ja-restore")
+expect(try Data(contentsOf: languageStore.store.url(for: longName)) == saved &&
+       Data(contentsOf: groupsPath) == savedGroups && Data(contentsOf: githubRequests) == networkBefore &&
+       languageDock.applied == 0 && languageDock.restarts == 0 && languageStore.backups().isEmpty,
+       "selection and Japanese read-only or cancelled actions leave layouts, groups, Dock and sync untouched")
+
+macA.askName = { prompt in
+    expect(prompt.field.accessibilityLabel() == "GitHub リポジトリ" && prompt.field.placeholderString == "owner/repository",
+           "Japanese Cloud Sync names the field without translating its repository identifier")
+    snapshot(prompt.alert, "ja-sync-configure")
+    return "me/docks"
+}
+macA.confirm = { title, warning, button in
+    expect(title == "「me/docks」を使用しますか？" && button == "接続" &&
+           ["非公開", "ユーザ名", "ブックマークデータ", "誰でも", "Git の履歴", "すべての版", "後から公開または共有",
+            "接続時にアップロードは行われません", "今すぐ同期", "docklayout sync"].allSatisfy(warning.contains),
+           "Japanese consent preserves the repository, privacy, history, and explicit upload disclosures")
+    snapshot(Dialogs.confirmation(title, body: warning, button: button), "ja-sync-opt-in")
+    return false
+}
+click(["クラウド同期", "設定…"], in: macA)
+expect(try Data(contentsOf: githubRequests) == networkBefore, "declining Japanese consent makes no GitHub request")
+click(["クラウド同期", "今すぐ同期"], in: macA, wait: false)
+expect(item(["クラウド同期", "レイアウトを同期中…"], in: macA)?.isEnabled == false &&
+       item(["クラウド同期", "今すぐ同期"], in: macA)?.isEnabled == false, "Japanese sync shows progress and prevents duplicate work")
+waitFor { macA.syncProgress != nil }
+expect(cloudMessages.last?.contains("同期が完了しました: アップロード：0 件\nダウンロード：0 件") == true &&
+       item(["クラウド同期", "同期が完了しました"], in: macA) != nil, "Japanese fixture sync localizes results and status")
+click(["言語", "English"], in: macA)
+expect(item(["Cloud Sync", "Sync Complete"], in: macA) != nil, "existing status follows a language change")
+click(["Language", "日本語"], in: macA)
+let conflict = L10n.describe(SyncError.conflicts([.edited("Layout-A", copy: "Layout-A-copy")]))
+expect(conflict.contains("レイアウト名を変更") && conflict.contains("Layout-A-copy") &&
+       conflict.contains("docklayout sync get Layout-A"), "Japanese conflicts keep the layout names and exact CLI command")
+let failure = L10n.describe(SyncError.badSnapshot(.version(found: 901, supported: 2)))
+expect(failure.contains("docklayout-layouts.json") && failure.contains("901") && failure.contains("2") &&
+       failure.contains("変更されていません"), "Japanese snapshot guidance retains filename and version arguments")
+expect(L10n.text("sync.renamed", "one/%@repo", "two/docks").contains("one/%@repo") &&
+       L10n.text("sync.renamed", "one/%@repo", "two/docks").components(separatedBy: "two/docks").count == 3 &&
+       L10n.text("sync.uploaded", 42) == "アップロード：42 件",
+       "positional and numeric formatting preserves repeated arguments and literal percent signs")
+
+let japaneseUpdate = makeUpdateApp(releaseFixture(newVersion), download: Data(repeating: 0x41, count: diskImage.count))
+japaneseUpdate.confirm = { title, message, button in
+    expect(title == "Dock Layout 0.10.0 が利用できます" && button == "アップデートをダウンロード…" &&
+           message.contains("インストール済みバージョン：0.3.1") && message.contains("最新の安定版：0.10.0"),
+           "Japanese update displays both exact version identifiers before download")
+    snapshot(Dialogs.confirmation(title, body: message, button: button), "ja-update-offer")
+    return true
+}
+japaneseUpdate.inform = { title, body in
+    expect(title == "アップデートをダウンロードできませんでした" && body.contains("SHA-256"),
+           "Japanese update reports a checksum failure with the verification language intact")
+    snapshot(Dialogs.makeAlert(title, body: body), "ja-update-checksum")
+}
+click(["アップデートを確認…"], in: japaneseUpdate, wait: false)
+expect(item("アップデートを確認中…", in: japaneseUpdate)?.isEnabled == false, "Japanese update exposes disabled progress")
+waitFor { japaneseUpdate.updateProgress != nil }
+
+L10n.current = L10n(defaults: languageDefaults, resources: resources, preferences: { ["fr-FR", "ja-JP"] })
+click(["言語", "English"], in: languageApp)
+expect(item(["Language", "English"], in: languageApp)?.state == .on && L10n.current.language == "en",
+       "English override wins even when Japanese is the first supported system language")
+expect(try relaunchSelection() == "en:en", "the explicit English preference persists against a Japanese system")
+click(["Language", "System Default"], in: languageApp)
+expect(item(["言語", "システムのデフォルト"], in: languageApp)?.state == .on &&
+       languageDefaults.object(forKey: L10n.preferenceKey) == nil,
+       "System Default removes the app override and negotiates Japanese")
+expect(try relaunchSelection() == "system:ja", "implicit system selection survives relaunch")
+L10n.current = L10n(defaults: languageDefaults, resources: resources, preferences: { ["fr-FR"] })
+expect(item(["Language", "System Default"], in: languageApp)?.state == .on, "an unsupported system uses English")
+languageDefaults.set("invalid", forKey: L10n.preferenceKey)
+expect(item(["Language", "System Default"], in: languageApp)?.state == .on && L10n.current.selection == .system,
+       "an invalid stored preference behaves like System Default")
+languageDefaults.removePersistentDomain(forName: languageSuite)
 
 try? FileManager.default.removeItem(at: folder)
 exit(failed ? 1 : 0)

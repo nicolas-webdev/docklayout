@@ -36,7 +36,7 @@ This downloads the latest release into Applications, opens it, and links the `do
 
 The app isn't notarized yet, so a downloaded copy is blocked the first time. Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to Dock Layout. You only do this once. The `npx` install skips this step.
 
-A dock icon appears in the menu bar. Click it to switch layouts, or to save the Dock you have arranged right now. It starts again when you log in.
+A dock icon appears in the menu bar. Click it to switch layouts, or to save the Dock you have arranged right now. It starts again when you log in. Open **Language** in the menu bar menu to choose **System Default**, **English**, or **日本語**.
 
 Coming from an older `npx` install? Install either way and open the app once. It quits the old version, removes its login agent and Python script, and takes over Start at Login and the `docklayout` command.
 
