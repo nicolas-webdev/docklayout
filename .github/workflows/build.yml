@@ -51,6 +51,11 @@ jobs:
         run: |
           dmg="dist/DockLayout-$(node -p 'require("./package.json").version').dmg"
           scripts/check-dmg.sh "$dmg"
+          if scripts/check-dmg.sh --distribution "$dmg" > "$RUNNER_TEMP/distribution.log" 2>&1; then
+            echo "The ad-hoc image passed the distribution check."
+            exit 1
+          fi
+          grep -F 'Developer ID Application signing is required' "$RUNNER_TEMP/distribution.log"
           scripts/check-released-updater.sh "$dmg"
           git show e09890df80826bf01cc6da6c016ac8d0d62f464f:npm/cli.js > "$RUNNER_TEMP/docklayout-v050.js"
           INSTALLER_V050_CLI="$RUNNER_TEMP/docklayout-v050.js" INSTALLER_DMG="$PWD/$dmg" npm test
