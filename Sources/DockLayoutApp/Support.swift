@@ -198,18 +198,30 @@ enum Migration {
 }
 
 enum StatusIcon {
-    /// A Dock outline with four tiles, drawn as a template image so it
-    /// follows the menu bar's light and dark appearance.
+    /// Three tiles above an open shelf, tinted by AppKit as a template image.
     static func make() -> NSImage {
         let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
             NSColor.black.set()
-            let bar = NSBezierPath(roundedRect: NSRect(x: 1, y: 2.5, width: 16, height: 6), xRadius: 1.6, yRadius: 1.6)
-            bar.lineWidth = 1.3
-            bar.stroke()
-            for index in 0..<4 {
-                let x = 2.6 + CGFloat(index) * 3.7
-                NSBezierPath(rect: NSRect(x: x, y: 4.1, width: 2.2, height: 2.8)).fill()
+            let sideTileRadius: CGFloat = 0.75
+            for x: CGFloat in [2, 13] {
+                let tile = NSRect(x: x, y: 8, width: 3, height: 4)
+                NSBezierPath(roundedRect: tile, xRadius: sideTileRadius, yRadius: sideTileRadius).fill()
             }
+            let centerTile = NSRect(x: 7, y: 8, width: 4, height: 5)
+            NSBezierPath(roundedRect: centerTile, xRadius: 0.85, yRadius: 0.85).fill()
+
+            let shelf = NSBezierPath()
+            shelf.move(to: NSPoint(x: 1.75, y: 7))
+            shelf.curve(to: NSPoint(x: 4, y: 5.25),
+                        controlPoint1: NSPoint(x: 2.25, y: 6),
+                        controlPoint2: NSPoint(x: 2.8, y: 5.25))
+            shelf.line(to: NSPoint(x: 14, y: 5.25))
+            shelf.curve(to: NSPoint(x: 16.25, y: 7),
+                        controlPoint1: NSPoint(x: 15.2, y: 5.25),
+                        controlPoint2: NSPoint(x: 15.75, y: 6))
+            shelf.lineWidth = 1.5
+            shelf.lineCapStyle = .round
+            shelf.stroke()
             return true
         }
         image.isTemplate = true
