@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+- In the menu bar, choose **Language → System Default**, **English**, or **日本語**. Dock Layout remembers your choice and applies it immediately to menus and newly opened dialogs. CLI commands and saved layout and group names stay the same.
+- The menu bar has a new monochrome open-shelf icon with three tiles.
+- Duck Shift artwork gives the repository a new look. The shipped app is still **Dock Layout.app** with the same bundle identifier, installer and paths. GitHub disk images retain the `DockLayout-` prefix, and existing saved data carries over.
+
 ## 0.4.0
 
 - **Cloud Sync** in the menu bar uses your existing `gh` sign-in and a dedicated private GitHub repository. Connecting checks and saves the repository choice. Saved layouts are exchanged only when you choose **Sync Now** or run `docklayout sync`. They include full app and folder paths and bookmark data.
