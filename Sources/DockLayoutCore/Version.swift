@@ -1,4 +1,4 @@
 /// The one place the version lives. scripts/build-app.sh copies it into Info.plist.
 public enum DockLayoutVersion {
-    public static let current = "0.4.0"
+    public static let current = "0.5.0"
 }
