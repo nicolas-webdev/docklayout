@@ -156,7 +156,7 @@ struct SyncRemote {
         guard answer.full_name == name else { throw SyncError.renamed(from: name, to: answer.full_name) }
         guard answer.id > 0, answer.html_url == "https://github.com/\(name)" else { throw SyncError.unexpectedAnswer }
         guard answer.private, answer.visibility == "private" else { throw SyncError.notPrivate(name) }
-        guard !answer.fork else { throw SyncError.notDedicated(name, found: "it is a fork") }
+        guard !answer.fork else { throw SyncError.notDedicated(name, found: .fork) }
         return SyncRepository(id: answer.id, name: name)
     }
 
@@ -183,10 +183,10 @@ struct SyncRemote {
         let tree: Tree = try Self.decode(response)
         guard !tree.truncated else { throw SyncError.unexpectedAnswer }
         if let other = tree.tree.first(where: { !Self.allowedFiles.contains($0.path) || $0.mode != "100644" }) {
-            throw SyncError.notDedicated(repository.name, found: "it holds \(other.path.prefix(80).debugDescription)")
+            throw SyncError.notDedicated(repository.name, found: .file(String(other.path.prefix(80))))
         }
         guard let entry = tree.tree.first(where: { $0.path == SyncSnapshot.path }) else { return nil }
-        guard let size = entry.size, size <= SyncSnapshot.maxFileBytes else { throw SyncError.badSnapshot("it is too large") }
+        guard let size = entry.size, size <= SyncSnapshot.maxFileBytes else { throw SyncError.badSnapshot(.tooLarge) }
         guard entry.sha.count == 40, entry.sha.allSatisfy(\.isHexDigit) else { throw SyncError.unexpectedAnswer }
 
         let blob: Blob = try get("\(base)/blobs/\(entry.sha)")

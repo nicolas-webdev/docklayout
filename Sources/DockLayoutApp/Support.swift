@@ -10,17 +10,20 @@ enum Dialogs {
     }
 
     static func groupChooser(_ name: String, _ groups: GroupedLayouts) -> (NSAlert, NSPopUpButton) {
-        let alert = makeAlert("Move \(name) to Group", body: "Group assignments stay on this Mac.")
-        alert.addButton(withTitle: "Move")
-        alert.addButton(withTitle: "Cancel")
+        let alert = makeAlert(L10n.text("group.moveTitle", name), body: L10n.text("group.localOnly"))
+        alert.addButton(withTitle: L10n.text("button.move"))
+        addCancel(to: alert)
         let popup = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 280, height: 26))
-        popup.addItem(withTitle: "Ungrouped")
+        popup.addItem(withTitle: L10n.text("group.ungrouped"))
         for group in groups.groups {
-            popup.addItem(withTitle: group.name)
+            popup.menu?.addItem(NSMenuItem(title: group.name, action: nil, keyEquivalent: ""))
             popup.lastItem?.representedObject = group.name
             if group.layouts.contains(name) { popup.select(popup.lastItem) }
         }
-        popup.setAccessibilityLabel("Destination group")
+        let font = popup.font ?? .systemFont(ofSize: NSFont.systemFontSize)
+        let widest = popup.itemTitles.map { $0.size(withAttributes: [.font: font]).width }.max() ?? 0
+        popup.setFrameSize(NSSize(width: max(280, min(560, ceil(widest) + 34)), height: popup.frame.height))
+        popup.setAccessibilityLabel(L10n.text("group.destination"))
         alert.accessoryView = popup
         alert.window.initialFirstResponder = popup
         return (alert, popup)
@@ -35,17 +38,17 @@ enum Dialogs {
 
     static func backupChooser(_ backups: [Backup]) -> (NSAlert, NSPopUpButton) {
         let alert = makeAlert(
-            "Restore a previous Dock",
-            body: "Choose when that Dock was replaced. The Dock you have now is backed up first."
+            L10n.text("backup.restoreTitle"),
+            body: L10n.text("backup.restoreBody")
         )
-        alert.addButton(withTitle: "Restore")
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: L10n.text("button.restore"))
+        addCancel(to: alert)
         let popup = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 300, height: 26))
-        for (backup, title) in zip(backups, Backup.titles(for: backups)) {
+        for (backup, title) in zip(backups, Backup.titles(for: backups, locale: L10n.current.locale)) {
             popup.addItem(withTitle: title)
             popup.lastItem?.representedObject = backup
         }
-        popup.setAccessibilityLabel("Previous Docks, newest first")
+        popup.setAccessibilityLabel(L10n.text("backup.accessibility"))
         alert.accessoryView = popup
         alert.window.initialFirstResponder = popup
         return (alert, popup)
@@ -58,14 +61,18 @@ enum Dialogs {
     static func confirmation(_ title: String, body: String, button: String) -> NSAlert {
         let alert = makeAlert(title, body: body)
         alert.addButton(withTitle: button)
-        alert.addButton(withTitle: "Cancel")
+        addCancel(to: alert)
         return alert
     }
 
     static func inform(_ title: String, body: String) {
         let alert = makeAlert(title, body: body.trimmingCharacters(in: .whitespacesAndNewlines))
-        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: L10n.text("button.ok"))
         alert.runModal()
+    }
+
+    static func addCancel(to alert: NSAlert) {
+        alert.addButton(withTitle: L10n.text("button.cancel")).keyEquivalent = "\u{1b}"
     }
 
     static func makeAlert(_ title: String, body: String) -> NSAlert {

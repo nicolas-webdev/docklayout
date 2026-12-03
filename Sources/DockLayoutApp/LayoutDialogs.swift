@@ -14,7 +14,7 @@ final class NamePrompt: NSObject, NSTextFieldDelegate {
 
     init(
         _ title: String, body: String, button: String, suggestion: String = "", current: String? = nil,
-        fieldLabel: String = "Layout name", placeholder: String = "Work",
+        fieldLabel: String = L10n.text("layout.field"), placeholder: String = L10n.text("layout.example"),
         problem: @escaping (String) -> String?
     ) {
         alert = Dialogs.makeAlert(title, body: body)
@@ -23,7 +23,9 @@ final class NamePrompt: NSObject, NSTextFieldDelegate {
         super.init()
 
         alert.addButton(withTitle: button)
-        alert.addButton(withTitle: "Cancel")
+        Dialogs.addCancel(to: alert)
+        field.cell?.usesSingleLineMode = true
+        field.cell?.isScrollable = true
         field.stringValue = suggestion
         field.placeholderString = placeholder
         field.setAccessibilityLabel(fieldLabel)
@@ -65,11 +67,11 @@ final class NamePrompt: NSObject, NSTextFieldDelegate {
     static func explain(_ problem: DockLayoutError?) -> String? {
         switch problem {
         case nil: return nil
-        case .invalidName(let name) where name.unicodeScalars.count > 64: return "Use 64 characters or fewer."
-        case .invalidName(let name) where LayoutStore.isValidName("a" + name): return "Start with a letter or number."
-        case .invalidName: return "Use only letters, numbers, dots, underscores, or hyphens."
-        case .nameTaken: return "Another layout already uses that name."
-        case .some(let other): return other.errorDescription
+        case .invalidName(let name) where name.unicodeScalars.count > 64: return L10n.text("name.tooLong")
+        case .invalidName(let name) where LayoutStore.isValidName("a" + name): return L10n.text("name.start")
+        case .invalidName: return L10n.text("name.characters")
+        case .nameTaken: return L10n.text("name.taken")
+        case .some(let other): return L10n.describe(other)
         }
     }
 }
@@ -89,19 +91,18 @@ final class PreviewAlert: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     private static let rowHeight: CGFloat = 24
 
     init(name: String, preview: LayoutPreview) {
-        rows = [("Apps", preview.apps), ("Folders and Stacks", preview.others)].flatMap { title, items in
+        rows = [(L10n.text("preview.apps"), preview.apps), (L10n.text("preview.folders"), preview.others)].flatMap { title, items in
             [.header(title)] + (items.isEmpty ? [.empty] : items.map(Row.item))
         }
         let missing = (preview.apps + preview.others).filter(\.isMissing).count
-        var body = "In Dock order, left to right. Previewing doesn't change your Dock."
+        var body = L10n.text("preview.body")
         if missing > 0 {
-            body += "\n\n\(missing == 1 ? "1 item isn't" : "\(missing) items aren't") where this layout saved "
-                + "\(missing == 1 ? "it" : "them")."
+            body += "\n\n" + (missing == 1 ? L10n.text("preview.oneMissing") : L10n.text("preview.missing", missing))
         }
-        alert = Dialogs.makeAlert("Preview of \(name)", body: body)
+        alert = Dialogs.makeAlert(L10n.text("preview.title", name), body: body)
         super.init()
 
-        alert.addButton(withTitle: "Done")
+        alert.addButton(withTitle: L10n.text("button.done"))
         let column = NSTableColumn(identifier: .init("item"))
         column.width = Self.width
         table.addTableColumn(column)
@@ -113,7 +114,7 @@ final class PreviewAlert: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         table.floatsGroupRows = false
         table.dataSource = self
         table.delegate = self
-        table.setAccessibilityLabel("\(name), in Dock order")
+        table.setAccessibilityLabel(L10n.text("preview.accessibility", name))
 
         // Long layouts scroll; short ones get a list no taller than they need.
         let height = min(CGFloat(rows.count) * Self.rowHeight + 2, 290)
@@ -152,12 +153,12 @@ final class PreviewAlert: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             cell.textField?.textColor = .secondaryLabelColor
             return cell
         case .empty:
-            let cell = Self.cell("Empty")
+            let cell = Self.cell(L10n.text("preview.empty"))
             cell.textField?.textColor = .secondaryLabelColor
             return cell
         case .item(let item):
             let dimmed = item.isMissing || item.kind == .spacer
-            let cell = Self.cell(item.label, icon: Self.icon(for: item), detail: item.isMissing ? "Not found" : nil)
+            let cell = Self.cell(item.label, icon: Self.icon(for: item), detail: item.isMissing ? L10n.text("preview.notFound") : nil)
             cell.textField?.textColor = dimmed ? .secondaryLabelColor : .labelColor
             cell.toolTip = item.location.map { $0.isFileURL ? $0.path : $0.absoluteString }
             return cell
@@ -208,24 +209,24 @@ final class PreviewAlert: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         func symbol(_ name: String, _ description: String) -> NSImage? {
             NSImage(systemSymbolName: name, accessibilityDescription: description)
         }
-        if item.isMissing { return symbol("questionmark.square.dashed", "Not found") }
+        if item.isMissing { return symbol("questionmark.square.dashed", L10n.text("preview.notFound")) }
         let image: NSImage?
         let description: String
         switch item.kind {
-        case .spacer: return symbol("arrow.left.and.right", "Spacer")
-        case .unknown: return symbol("questionmark.square.dashed", "Unknown item")
-        case .link: return symbol("link", "Link")
+        case .spacer: return symbol("arrow.left.and.right", L10n.text("preview.spacer"))
+        case .unknown: return symbol("questionmark.square.dashed", L10n.text("preview.unknown"))
+        case .link: return symbol("link", L10n.text("preview.link"))
         case .app:
             image = item.location.map { NSWorkspace.shared.icon(forFile: $0.path) }
                 ?? NSWorkspace.shared.icon(for: .applicationBundle)
-            description = "App"
+            description = L10n.text("preview.app")
         case .folder:
             image = NSWorkspace.shared.icon(for: .folder)
-            description = "Folder"
+            description = L10n.text("preview.folder")
         case .file:
             let type = item.location.flatMap { UTType(filenameExtension: $0.pathExtension) }
             image = NSWorkspace.shared.icon(for: type ?? .data)
-            description = "File"
+            description = L10n.text("preview.file")
         }
         image?.size = NSSize(width: 18, height: 18)
         image?.accessibilityDescription = description

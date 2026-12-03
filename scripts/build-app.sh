@@ -43,6 +43,7 @@ lipo -create ${^built}/DockLayoutApp -output "$APP/Contents/MacOS/DockLayout"
 lipo -create ${^built}/docklayout -output "$APP/Contents/Helpers/docklayout"
 echo "Architectures: $(lipo -archs "$APP/Contents/MacOS/DockLayout")"
 
+cp -R Sources/DockLayoutApp/Resources/*.lproj "$APP/Contents/Resources/"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$APP/Contents/Info.plist"

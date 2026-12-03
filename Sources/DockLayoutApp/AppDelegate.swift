@@ -53,7 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = StatusIcon.make()
-        item.button?.setAccessibilityLabel("Dock Layout")
+        item.button?.setAccessibilityLabel(L10n.text("status.accessibility"))
         menu.delegate = self
         // We set isEnabled ourselves; NSMenu would otherwise re-enable every item.
         menu.autoenablesItems = false
@@ -66,10 +66,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuWillOpen(_ menu: NSMenu) {
         menu.removeAllItems()
         if busy {
-            menu.addItem(disabledItem("Switching the Dock…"))
+            menu.addItem(disabledItem(L10n.text("dock.switching")))
             menu.addItem(.separator())
         } else if !dockIsRunning() {
-            menu.addItem(menuItem("The Dock isn't running. Restart It", #selector(restartDock)))
+            menu.addItem(menuItem(L10n.text("dock.restartMenu"), #selector(restartDock)))
             menu.addItem(.separator())
         }
         let library = layouts.store.groupedLayouts()
@@ -77,51 +77,59 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let active = busy ? [] : layouts.activeNames()
 
         if library.isEmpty {
-            menu.addItem(disabledItem("No layouts yet"))
+            menu.addItem(disabledItem(L10n.text("layout.empty")))
         } else if library.groups.isEmpty {
             addLayoutItems(to: menu, library: library, action: #selector(loadLayout(_:)), enabled: !busy, active: active)
         } else {
-            menu.addItem(layoutMenu("Layouts", #selector(loadLayout(_:)), library: library, enabled: !busy, active: active))
+            menu.addItem(layoutMenu(L10n.text("layout.menu"), #selector(loadLayout(_:)), library: library, enabled: !busy, active: active))
         }
 
         menu.addItem(.separator())
-        let save = menuItem("Save Current Dock…", #selector(saveLayout))
+        let save = menuItem(L10n.text("layout.saveMenu"), #selector(saveLayout))
         save.isEnabled = !busy
         menu.addItem(save)
-        let undo = menuItem("Undo Last Switch", #selector(undoSwitch))
+        let undo = menuItem(L10n.text("backup.undoMenu"), #selector(undoSwitch))
         undo.isEnabled = !busy && !layouts.backups().isEmpty
         menu.addItem(undo)
-        let restore = menuItem("Restore Previous Dock…", #selector(restoreBackup))
+        let restore = menuItem(L10n.text("backup.restoreMenu"), #selector(restoreBackup))
         restore.isEnabled = undo.isEnabled
         menu.addItem(restore)
 
         // These change or read saved layouts, never the Dock. A preview only
         // reads, so it stays available while a switch runs.
         menu.addItem(.separator())
-        menu.addItem(layoutMenu("Preview Layout", #selector(previewLayout(_:)), library: library, enabled: true))
-        menu.addItem(layoutMenu("Duplicate Layout", #selector(duplicateLayout(_:)), library: library, enabled: !busy))
-        menu.addItem(layoutMenu("Rename Layout", #selector(renameLayout(_:)), library: library, enabled: !busy))
-        menu.addItem(layoutMenu("Delete Layout", #selector(deleteLayout(_:)), library: library, enabled: !busy))
+        menu.addItem(layoutMenu(L10n.text("layout.previewMenu"), #selector(previewLayout(_:)), library: library, enabled: true))
+        menu.addItem(layoutMenu(L10n.text("layout.duplicateMenu"), #selector(duplicateLayout(_:)), library: library, enabled: !busy))
+        menu.addItem(layoutMenu(L10n.text("layout.renameMenu"), #selector(renameLayout(_:)), library: library, enabled: !busy))
+        menu.addItem(layoutMenu(L10n.text("layout.deleteMenu"), #selector(deleteLayout(_:)), library: library, enabled: !busy))
         menu.addItem(groupsMenu(library))
 
         menu.addItem(.separator())
         menu.addItem(cloudMenu())
         if let updateProgress {
-            menu.addItem(disabledItem(updateProgress))
+            menu.addItem(disabledItem(L10n.text(updateProgress)))
         } else {
-            menu.addItem(menuItem("Check for Updates…", #selector(checkForUpdates)))
+            menu.addItem(menuItem(L10n.text("update.checkMenu"), #selector(checkForUpdates)))
         }
         menu.addItem(.separator())
-        menu.addItem(menuItem("Open Layouts Folder", #selector(openLayoutsFolder)))
-        let cli = menuItem("Install Command Line Tool…", #selector(installCommandLineTool))
+        menu.addItem(menuItem(L10n.text("layout.openFolder"), #selector(openLayoutsFolder)))
+        let cli = menuItem(L10n.text("cli.installMenu"), #selector(installCommandLineTool))
         cli.state = CommandLineTool.isInstalled ? .on : .off
         menu.addItem(cli)
-        let login = menuItem("Start at Login", #selector(toggleLogin))
+        let login = menuItem(L10n.text("login.menu"), #selector(toggleLogin))
         login.state = loginIsEnabled() ? .on : .off
         menu.addItem(login)
+        menu.addItem(submenu(L10n.text("language.menu")) { languages in
+            for language in AppLanguage.allCases {
+                let item = menuItem(language.title, #selector(selectLanguage(_:)))
+                item.representedObject = language.rawValue
+                item.state = L10n.current.selection == language ? .on : .off
+                languages.addItem(item)
+            }
+        })
 
         menu.addItem(.separator())
-        menu.addItem(menuItem("Quit Dock Layout", #selector(quit), key: "q"))
+        menu.addItem(menuItem(L10n.text("app.quit"), #selector(quit), key: "q"))
     }
 
     func menuItem(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
@@ -156,7 +164,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         guard !library.ungrouped.isEmpty else { return }
         if !library.groups.isEmpty || library.ungrouped.count > 8 {
-            menu.addItem(submenu("Ungrouped", enabled: enabled) {
+            menu.addItem(submenu(L10n.text("group.ungrouped"), enabled: enabled) {
                 addItems(to: $0, names: library.ungrouped, action: action, enabled: enabled, active: active)
             })
         } else {
@@ -182,14 +190,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: Actions
 
+    @objc private func selectLanguage(_ sender: NSMenuItem) {
+        guard let value = sender.representedObject as? String, let language = AppLanguage(rawValue: value) else { return }
+        L10n.current.selection = language
+        statusItem?.button?.setAccessibilityLabel(L10n.text("status.accessibility"))
+        // AppKit closes the menu after the click and rebuilds it on the next opening.
+    }
+
     @objc private func loadLayout(_ sender: NSMenuItem) {
         guard let name = sender.representedObject as? String else { return }
-        inBackground("Couldn't switch to \(name)", unchanged: "The Dock already matches \(name)") { try $0.load(name) }
+        inBackground(L10n.text("dock.switchError", name), unchanged: L10n.text("dock.alreadyLayout", name)) { try $0.load(name) }
     }
 
     @objc private func saveLayout() {
         guard !busy, let typed = askName(NamePrompt(
-            "Save Dock layout", body: "Name this Dock. Use letters, numbers, dots, underscores, or hyphens.", button: "Save",
+            L10n.text("layout.saveTitle"), body: L10n.text("layout.saveBody"), button: L10n.text("button.save"),
             // A name in use is fine here: the next question offers to replace it.
             problem: { NamePrompt.explain(LayoutStore.isValidName($0) ? nil : .invalidName($0)) }
         )) else { return }
@@ -198,25 +213,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var name = typed
         if let existing = layouts.store.existingName(matching: typed) {
             guard confirm(
-                "Replace \(existing)?", "This overwrites the saved Dock named \(existing).", "Replace"
+                L10n.text("layout.replaceTitle", existing), L10n.text("layout.replaceBody", existing), L10n.text("button.replace")
             ) else { return }
             name = existing
         }
-        inBackground("Couldn't save \(name)") {
+        inBackground(L10n.text("layout.saveError", name)) {
             try $0.save(name)
             return .switched
         }
     }
 
     @objc private func restartDock() {
-        inBackground("Couldn't restart the Dock") {
+        inBackground(L10n.text("dock.restartError")) {
             try $0.restartDock()
             return .switched
         }
     }
 
     @objc private func undoSwitch() {
-        inBackground("Couldn't undo") {
+        inBackground(L10n.text("backup.undoError")) {
             try $0.undo()
             return .switched
         }
@@ -224,7 +239,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func restoreBackup() {
         guard !busy, let backup = chooseBackup(layouts.backups()) else { return }
-        inBackground("Couldn't restore that Dock", unchanged: "The Dock already matches that backup") {
+        inBackground(L10n.text("backup.restoreError"), unchanged: L10n.text("backup.already")) {
             try $0.restore(backup)
         }
     }
@@ -232,9 +247,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func previewLayout(_ sender: NSMenuItem) {
         guard let name = sender.representedObject as? String else { return }
         do {
-            showPreview(PreviewAlert(name: name, preview: try layouts.preview(name)))
+            showPreview(PreviewAlert(name: name, preview: try layouts.preview(name, fallbackLabel: L10n.previewLabel)))
         } catch {
-            inform("Couldn't preview \(name)", error.localizedDescription)
+            inform(L10n.text("preview.error", name), L10n.describe(error))
         }
     }
 
@@ -242,11 +257,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard !busy, let name = sender.representedObject as? String else { return }
         let store = layouts.store
         guard let copy = askName(NamePrompt(
-            "Duplicate \(name)", body: "Name the copy. Your Dock doesn't change.", button: "Duplicate",
+            L10n.text("layout.duplicateTitle", name), body: L10n.text("layout.duplicateBody"), button: L10n.text("button.duplicate"),
             suggestion: store.suggestedCopyName(of: name),
             problem: { NamePrompt.explain(store.problem(withNewName: $0)) }
         )) else { return }
-        inBackground("Couldn't duplicate \(name)") {
+        inBackground(L10n.text("layout.duplicateError", name)) {
             try $0.duplicate(name, as: copy)
             return .switched
         }
@@ -256,11 +271,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard !busy, let name = sender.representedObject as? String else { return }
         let store = layouts.store
         guard let newName = askName(NamePrompt(
-            "Rename \(name)", body: "Choose a new name. Your Dock doesn't change.", button: "Rename",
+            L10n.text("layout.renameTitle", name), body: L10n.text("layout.renameBody"), button: L10n.text("button.rename"),
             suggestion: name, current: name,
             problem: { NamePrompt.explain(store.problem(withNewName: $0, renaming: name)) }
         )) else { return }
-        inBackground("Couldn't rename \(name)") {
+        inBackground(L10n.text("layout.renameError", name)) {
             try $0.rename(name, to: newName)
             return .switched
         }
@@ -268,9 +283,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func deleteLayout(_ sender: NSMenuItem) {
         guard !busy, let name = sender.representedObject as? String,
-              confirm("Delete \(name)?", "The saved Dock named \(name) will be removed.", "Delete")
+              confirm(L10n.text("layout.deleteTitle", name), L10n.text("layout.deleteBody", name), L10n.text("button.delete"))
         else { return }
-        inBackground("Couldn't delete \(name)") {
+        inBackground(L10n.text("layout.deleteError", name)) {
             try $0.delete(name)
             return .switched
         }
@@ -285,19 +300,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func installCommandLineTool() {
         do {
             let link = try CommandLineTool.install()
-            Dialogs.inform(
-                "Command line tool installed",
-                body: "\(link.path) now points to this app.\n\n"
-                    + "If your shell can't find docklayout, add this to ~/.zshrc:\n"
-                    + "export PATH=\"$HOME/.local/bin:$PATH\""
-            )
+            inform(L10n.text("cli.installed"), L10n.text("cli.installedBody", link.path))
         } catch {
-            Dialogs.inform("Couldn't install the command line tool", body: error.localizedDescription)
+            inform(L10n.text("cli.installError"), L10n.describe(error))
         }
     }
 
     @objc private func toggleLogin() {
-        attempt("Couldn't change Start at Login") { try LoginItem.setEnabled(!LoginItem.isEnabled) }
+        attempt(L10n.text("login.error")) { try LoginItem.setEnabled(!LoginItem.isEnabled) }
     }
 
     @objc private func quit() {
@@ -308,7 +318,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// any error back on the main thread. `unchanged` is shown when the Dock
     /// already had the requested layout, since nothing visible happens then.
     func inBackground(
-        _ title: String, unchanged: String? = nil, _ work: @escaping (DockLayouts) throws -> SwitchResult
+        _ title: @autoclosure @escaping () -> String,
+        unchanged: @autoclosure @escaping () -> String? = nil,
+        _ work: @escaping (DockLayouts) throws -> SwitchResult
     ) {
         guard !busy else { return }
         busy = true
@@ -318,8 +330,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             DispatchQueue.main.async {
                 self.busy = false
                 switch result {
-                case .failure(let error): self.inform(title, error.localizedDescription)
-                case .success(.alreadyCurrent): self.inform(unchanged ?? title, "Nothing was changed.")
+                case .failure(let error): self.inform(title(), L10n.describe(error))
+                case .success(.alreadyCurrent): self.inform(unchanged() ?? title(), L10n.text("app.unchanged"))
                 case .success(.switched): break
                 }
             }
@@ -330,7 +342,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         do {
             try body()
         } catch {
-            Dialogs.inform(title, body: error.localizedDescription)
+            inform(title, L10n.describe(error))
         }
     }
 

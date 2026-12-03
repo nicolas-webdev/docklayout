@@ -233,8 +233,10 @@ public struct DockLayouts {
     }
 
     /// What a saved layout holds. Takes no lock: layout files are replaced whole.
-    public func preview(_ name: String) throws -> LayoutPreview {
-        LayoutPreview(try store.read(name))
+    public func preview(
+        _ name: String, fallbackLabel: (LayoutPreview.FallbackLabel) -> String = { $0.english }
+    ) throws -> LayoutPreview {
+        LayoutPreview(try store.read(name), fallbackLabel: fallbackLabel)
     }
 
     /// Runs `body` while holding a lock shared by every docklayout process, so

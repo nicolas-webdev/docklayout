@@ -1,6 +1,38 @@
 import Foundation
 
 public enum SyncError: LocalizedError, Equatable {
+    public enum RepositoryContents: Equatable, CustomStringConvertible {
+        case fork
+        case file(String)
+
+        public var description: String {
+            switch self {
+            case .fork: return "it is a fork"
+            case .file(let path): return "it holds \(path.debugDescription)"
+            }
+        }
+    }
+
+    public enum SnapshotProblem: Equatable, CustomStringConvertible {
+        case tooLarge, invalidFormat, unexpectedContents, tooManyLayouts, unnamedLayout
+        case version(found: Int, supported: Int)
+        case duplicate(String)
+        case invalidLayout(String)
+
+        public var description: String {
+            switch self {
+            case .tooLarge: return "it is too large"
+            case .invalidFormat: return "it isn't a Dock Layout file"
+            case .unexpectedContents: return "it has unexpected contents"
+            case .tooManyLayouts: return "it holds too many layouts"
+            case .unnamedLayout: return "it has an entry that isn't a named layout"
+            case .version(let found, let supported): return "it has version \(found), and this docklayout reads version \(supported)"
+            case .duplicate(let name): return "it holds \(name) twice"
+            case .invalidLayout(let name): return "\(name) isn't a Dock layout"
+            }
+        }
+    }
+
     case notSetUp
     case alreadySetUp(String)
     case badState(String)
@@ -18,8 +50,8 @@ public enum SyncError: LocalizedError, Equatable {
     case sourceRepository
     case renamed(from: String, to: String)
     case notPrivate(String)
-    case notDedicated(String, found: String)
-    case badSnapshot(String)
+    case notDedicated(String, found: RepositoryContents)
+    case badSnapshot(SnapshotProblem)
     case snapshotGone
     case changedOnGitHub
     case changedHere([String])
@@ -204,7 +236,7 @@ public struct LayoutSync {
         try SyncRemote.validate(name: repository)
     }
 
-    /// The same opt-in text in the terminal and the menu bar.
+    /// Terminal consent text, also used to check the app's English wording.
     public static func setupWarning(for repository: String, fromMenu: Bool = false) -> String {
         let warning = """
         This keeps your saved layouts in \(repository) on GitHub, through your own gh sign-in.
