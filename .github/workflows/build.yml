@@ -56,6 +56,11 @@ jobs:
             exit 1
           fi
           grep -F 'Developer ID Application signing is required' "$RUNNER_TEMP/distribution.log"
+          if scripts/check-developer-id.sh "dist/RubberDock.app" > "$RUNNER_TEMP/developer-id.log" 2>&1; then
+            echo "The ad-hoc app satisfied the Developer ID requirement."
+            exit 1
+          fi
+          grep -F 'code failed to satisfy specified code requirement' "$RUNNER_TEMP/developer-id.log"
           scripts/check-released-updater.sh "$dmg"
           git show e09890df80826bf01cc6da6c016ac8d0d62f464f:npm/cli.js > "$RUNNER_TEMP/docklayout-v050.js"
           INSTALLER_V050_CLI="$RUNNER_TEMP/docklayout-v050.js" INSTALLER_DMG="$PWD/$dmg" npm test
