@@ -1,12 +1,40 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title">
   <title id="title">RubberDock avatar</title>
-  <rect width="512" height="512" fill="#102E27"/>
-  <g transform="translate(63 110) scale(4.02)">
-    <g fill="#F1FCF5">
-      <rect x="16" y="22" width="16" height="17" rx="3.5"/>
-      <rect x="64" y="22" width="16" height="17" rx="3.5"/>
-    </g>
-    <rect x="37" y="17" width="22" height="25" rx="5" fill="#8DF2B5"/>
-    <path d="M7 41C10 47 14 49 21 49H33C40 49 40 54 48 54S56 49 63 49H75C82 49 86 47 89 41" fill="none" stroke="#F1FCF5" stroke-width="5.5" stroke-linecap="round"/>
-  </g>
+  <defs>
+    <radialGradient id="stage">
+      <stop stop-color="#4562df"/>
+      <stop offset="1" stop-color="#283db9"/>
+    </radialGradient>
+    <pattern id="grain" width="7" height="7" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r=".7" fill="#bccbff" opacity=".25"/>
+    </pattern>
+  </defs>
+  <rect width="512" height="512" fill="url(#stage)"/>
+  <rect width="512" height="512" fill="url(#grain)"/>
+  <ellipse cx="256" cy="350" rx="174" ry="42" fill="#132b94" stroke="#879df1" stroke-width="2"/>
+  <path d="M100 352c24 20 80 30 156 30 54 0 109-8 146-22" fill="none" stroke="#bacafb" stroke-width="2" stroke-linecap="round"/>
+  <svg x="82" y="118" width="348" height="258" viewBox="13 28 332 246">
+<defs>
+  <linearGradient id="vinyl" x1=".19" y1="0" x2=".61" y2="1" gradientUnits="objectBoundingBox">
+    <stop offset="0" stop-color="#fff181"/>
+    <stop offset=".43" stop-color="#ffda25"/>
+    <stop offset=".76" stop-color="#ffc315"/>
+    <stop offset="1" stop-color="#ef900b"/>
+  </linearGradient>
+  <linearGradient id="bill" x2=".4" y2="1" gradientUnits="objectBoundingBox">
+    <stop stop-color="#ff9741"/>
+    <stop offset="1" stop-color="#ef4b24"/>
+  </linearGradient>
+</defs>
+<g stroke="#45220b" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M199 143c-9-12-14-24-13-39 1-36 30-62 65-62 35 0 60 23 64 50 3 20-4 40-20 55 16 12 22 27 18 44-8 38-45 66-111 70-57 4-112-11-148-41-18-15-29-34-30-49 0-7 5-10 11-6 16 11 30 17 45 16-5-6-8-13-8-18 0-6 5-7 10-4 17 11 38 16 61 15 20-1 34-8 56-31Z" fill="url(#vinyl)" stroke-width="5.5"/>
+  <path d="M303 96c8 5 19 8 31 8 6 0 8 5 5 10-7 12-24 19-40 18-11-1-18-7-18-16 0-8 8-14 14-17 3-1 5-2 8-3Z" fill="url(#bill)" stroke-width="4.5"/>
+  <path d="M304 118c9 0 18-2 26-6" fill="none" stroke="#932f13" stroke-width="2.4"/>
+  <ellipse cx="273" cy="88" rx="6.4" ry="9" transform="rotate(13 273 88)" fill="#342114" stroke="none"/>
+</g>
+<!-- The indented wing and the bright crown-to-back highlight are engraved into the same molded shell. -->
+<path d="M104 191c24 13 56 15 86-1 10-5 28-13 38-1 10 11 1 27-14 35-42 23-88 12-112-17-6-7-3-14 2-16Z" fill="#ffca16"/>
+<path d="M105 194c30 16 58 14 91-3 13-6 27-8 32 1m-119 21c20 19 47 25 74 18" stroke="#c87011" opacity=".68" stroke-width="2.8" fill="none" stroke-linecap="round"/>
+<path d="M208 91c8-19 25-31 47-32 5 0 8 2 8 5 0 3-4 5-9 5-20 1-34 12-42 24-2 3-6 1-4-2Z" fill="#fff8c5"/>
+  </svg>
 </svg>
