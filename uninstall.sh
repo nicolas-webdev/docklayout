@@ -1,14 +1,18 @@
 #!/bin/zsh
 set -euo pipefail
 
-# Removes Dock Layout, its terminal command, and login startup.
+# Removes RubberDock, its terminal command, and login startup.
 # Does what `npx github:nicolas-webdev/docklayout uninstall` does, without Node.
 # Saved layouts in ~/.config/docklayout/layouts are left in place.
 # Pass --purge to delete those too, along with switch backups and the sync
 # settings. Layouts synced to GitHub stay there.
 
 BUNDLE_ID="com.nicolaswebdev.docklayout"
-APPS=("/Applications/Dock Layout.app" "${HOME}/Applications/Dock Layout.app")
+DIRS=("/Applications" "${HOME}/Applications")
+APPS=()
+for dir in $DIRS; do
+  APPS+=("$dir/RubberDock.app" "$dir/Dock Layout.app")
+done
 LEGACY="${HOME}/Library/Application Support/docklayout"
 
 # Asks the copy running from this exact bundle to quit, and waits for it.
@@ -28,11 +32,11 @@ function run([id, bundle]) {
 }
 
 is_ours() {
-  [[ -d "$1" && ! -L "$1" ]] \
+  [[ -d "$1" && ! -L "$1" && -O "$1" ]] \
     && [[ "$(plutil -extract CFBundleIdentifier raw -o - "$1/Contents/Info.plist" 2>/dev/null)" == "$BUNDLE_ID" ]]
 }
 
-# The installer keeps temporary copies in .docklayout-install-* folders next to
+# The installer keeps temporary copies in .rubberdock-install-* folders next to
 # the app; npm/cli.js describes them. Without a valid owner file, a folder that
 # merely has a similar name is never touched.
 OWNER="$BUNDLE_ID temporary files"
@@ -43,6 +47,14 @@ is_our_work() {
 # Deletes the temporary copies in $1, and the folder if nothing else is in it.
 clear_work() {
   rm -rf "$1/new.app" "$1/discard.app"
+  local key
+  if [[ "${1:t}" == .rubberdock-install-* ]]; then
+    for key in original destination candidate; do
+      if [[ -f "$1/$key" && ! -L "$1/$key" ]]; then
+        rm -f "$1/$key"
+      fi
+    done
+  fi
   local rest=("$1"/*(DN:t))
   if [[ "$rest" == owner ]]; then
     rm -f "$1/owner"
@@ -56,39 +68,93 @@ mkdir -p "${LOCK:h}"
 : >> "$LOCK"
 zmodload zsh/system
 zsystem flock -t 0 "$LOCK" 2>/dev/null \
-  || { echo "Another Dock Layout install or uninstall is already running. Wait for it, then run this again." >&2; exit 1; }
+  || { echo "Another RubberDock install or uninstall is already running. Wait for it, then run this again." >&2; exit 1; }
 
-for app in $APPS; do
-  # Left by an install or uninstall that was cut off.
-  for work in "${app:h}"/.docklayout-install-*(N/); do
+journal_app() {
+  local file="$1/$2" name=""
+  if [[ "${1:t}" == .docklayout-install-* ]]; then
+    name="Dock Layout.app"
+  elif [[ -f "$file" && ! -L "$file" ]]; then
+    name="$(<"$file")"
+  fi
+  case "$name" in
+    RubberDock.app|"Dock Layout.app") print -r -- "${1:h}/$name" ;;
+    *) echo "Can't read $file. The recovery files were left in place." >&2; return 1 ;;
+  esac
+}
+
+# Recover interrupted swaps before choosing what to uninstall.
+for dir in $DIRS; do
+  for work in "$dir"/.docklayout-install-*(N/) "$dir"/.rubberdock-install-*(N/); do
     is_our_work "$work" || continue
-    if is_ours "$work/previous.app" && { [[ ! -e "$app" && ! -L "$app" ]] || is_ours "$app"; }; then
-      rm -rf "$work/discard.app"
-      mv "$work/previous.app" "$work/discard.app"
+    previous="$work/previous.app"
+    if [[ -e "$previous" || -L "$previous" ]]; then
+      is_ours "$previous" || { echo "The recovery copy in $work was left alone." >&2; exit 1; }
+      original="$(journal_app "$work" original)"
+      app="$(journal_app "$work" destination)"
+      candidate=""
+      if [[ "${work:t}" == .rubberdock-install-* && -f "$work/candidate" && ! -L "$work/candidate" ]]; then
+        candidate="$(<"$work/candidate")"
+      fi
+      if is_ours "$app" && [[ "$(stat -f %i "$app")" == "$candidate" ]] \
+        && { [[ "$original" == "$app" ]] || [[ ! -e "$original" && ! -L "$original" ]]; }; then
+        rm -rf "$work/discard.app"
+        mv "$previous" "$work/discard.app"
+      elif [[ ! -e "$original" && ! -L "$original" ]]; then
+        mv "$previous" "$original"
+      else
+        echo "Your old app is safe in $previous. Move the copy at $original aside before retrying." >&2
+        exit 1
+      fi
     fi
     clear_work "$work"
   done
+done
 
+occupied=()
+for app in $APPS; do
+  if [[ -e "$app" || -L "$app" ]]; then
+    occupied+=("$app")
+  fi
+done
+if (( ${#occupied} > 1 )); then
+  echo "Multiple install paths are occupied. Quit any old copy and move the extra app aside before trying again." >&2
+  printf '%s\n' "${occupied[@]}" >&2
+  exit 1
+fi
+for app in $occupied; do
   if is_ours "$app"; then
-    quit_app "$app" >/dev/null || { echo "Couldn't quit Dock Layout. Quit it from its menu, then run this again." >&2; exit 1; }
-    is_ours "$app" || { echo "$app was changed by something else. It was left alone." >&2; exit 1; }
-    work="$(mktemp -d "${app:h}/.docklayout-install-XXXXXX")"
+    before="$(stat -f %d:%i "$app")"
+    quit_app "$app" >/dev/null || { echo "Couldn't quit RubberDock. Quit it from its menu, then run this again." >&2; exit 1; }
+    is_ours "$app" && [[ "$(stat -f %d:%i "$app")" == "$before" ]] \
+      || { echo "$app was changed by something else. It was left alone." >&2; exit 1; }
+    for other in $APPS; do
+      if [[ "$other" != "$app" && ( -e "$other" || -L "$other" ) ]]; then
+        echo "Another install path appeared while quitting. Nothing was removed." >&2
+        exit 1
+      fi
+    done
+    work="$(mktemp -d "${app:h}/.rubberdock-install-XXXXXX")"
     print -r -- "$OWNER" > "$work/owner"
     mv "$app" "$work/discard.app"
     clear_work "$work"
-  elif [[ -e "$app" || -L "$app" ]]; then
-    echo "Left $app alone: it isn't a Dock Layout app this script can remove." >&2
+  else
+    echo "Left $app alone: it isn't a RubberDock install owned by this user." >&2
   fi
 done
 
 link="${HOME}/.local/bin/docklayout"
 if [[ -L "$link" ]]; then
   target="$(readlink "$link")"
-  for owned in "${APPS[1]}/Contents/Helpers/docklayout" "${APPS[2]}/Contents/Helpers/docklayout" "$LEGACY/docklayout"; do
-    if [[ "$target" == "$owned" ]]; then
-      rm -f "$link"
-    fi
-  done
+  if [[ "$target" == "$LEGACY/docklayout" ]]; then
+    rm -f "$link"
+  else
+    for app in $APPS; do
+      if [[ "$target" == "$app/Contents/Helpers/docklayout" && ! -e "$app" && ! -L "$app" ]]; then
+        rm -f "$link"
+      fi
+    done
+  fi
 fi
 
 completion="${HOME}/.config/docklayout/zsh/_docklayout"
@@ -112,10 +178,10 @@ rmdir "$LEGACY" 2>/dev/null || true
 
 if [[ "${1:-}" == "--purge" ]]; then
   rm -rf "${HOME}/.config/docklayout/layouts" "${HOME}/.config/docklayout/backups" "${HOME}/.config/docklayout/sync.json"
-  echo "Removed Dock Layout, saved layouts, backups, and sync settings."
+  echo "Removed RubberDock, saved layouts, backups, and sync settings."
   exit 0
 fi
 
-echo "Removed Dock Layout."
+echo "Removed RubberDock."
 echo "Saved layouts are still in ~/.config/docklayout/layouts"
 echo "Run uninstall.sh --purge to delete them."

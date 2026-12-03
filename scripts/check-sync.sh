@@ -4,7 +4,7 @@
 #   scripts/check-sync.sh [command]
 #
 # [command] is a docklayout to check instead of a fresh debug build, such as
-# "dist/Dock Layout.app/Contents/Helpers/docklayout".
+# "dist/RubberDock.app/Contents/Helpers/docklayout".
 set -euo pipefail
 
 cd "${0:A:h:h}"

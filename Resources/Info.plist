@@ -13,9 +13,9 @@
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>
-  <string>Dock Layout</string>
+  <string>RubberDock</string>
   <key>CFBundleDisplayName</key>
-  <string>Dock Layout</string>
+  <string>RubberDock</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <!-- Both versions are filled in by scripts/build-app.sh. -->

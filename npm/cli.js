@@ -16,9 +16,12 @@ const path = require("path");
 
 const repo = "nicolas-webdev/docklayout";
 const bundleId = "com.nicolaswebdev.docklayout";
-const appName = "Dock Layout.app";
+const appName = "RubberDock.app";
+const oldAppName = "Dock Layout.app";
+const appNames = [appName, oldAppName];
 const home = os.homedir();
 const appDirs = ["/Applications", path.join(home, "Applications")];
+const appPaths = appDirs.flatMap((dir) => appNames.map((name) => path.join(dir, name)));
 const binLink = path.join(home, ".local", "bin", "docklayout");
 const completion = path.join(home, ".config", "docklayout", "zsh", "_docklayout");
 // Where the npx install put its files before 0.3.
@@ -61,14 +64,22 @@ function infoValue(app, key) {
   return output("plutil", ["-extract", key, "raw", "-o", "-", path.join(app, "Contents", "Info.plist")]);
 }
 
-/** A real Dock Layout bundle, not a link or another app with the same name. */
+/** Verify bundle identity without following an app symlink. */
 function isOurApp(app) {
   const stat = lstat(app);
   return Boolean(stat && stat.isDirectory()) && infoValue(app, "CFBundleIdentifier") === bundleId;
 }
 
-function installedApp() {
-  return appDirs.map((dir) => path.join(dir, appName)).find(isOurApp);
+function ownsApp(app) {
+  return lstat(app)?.uid === process.getuid() && isOurApp(app);
+}
+
+function singleInstalledApp() {
+  const occupied = appPaths.filter((app) => lstat(app));
+  if (occupied.length > 1) {
+    throw new Error(`Multiple install paths are occupied:\n${occupied.join("\n")}\nQuit any old copy and move the extra app aside before trying again.`);
+  }
+  return occupied[0];
 }
 
 function checkMac() {
@@ -77,7 +88,7 @@ function checkMac() {
   }
   // Darwin 22 is macOS 13.
   if (parseInt(os.release(), 10) < 22) {
-    throw new Error("Dock Layout needs macOS 13 or newer.");
+    throw new Error("RubberDock needs macOS 13 or newer.");
   }
 }
 
@@ -113,8 +124,7 @@ async function download(release, file) {
 
 // MARK: Replace the app
 
-function destination() {
-  const existing = installedApp();
+function destination(existing) {
   if (existing) {
     return path.dirname(existing);
   }
@@ -131,9 +141,12 @@ function destination() {
 //   previous.app  the old app, until the new one is in place
 //   discard.app   a copy being deleted
 //   owner         proves this installer made the folder
+//   original and destination record the allowed app names for recovery
+//   candidate     inode of the staged app, unchanged by a same-volume rename
 // Only these are ever deleted, and only beside a valid owner file, so a folder
 // that merely has a similar name is never touched. uninstall.sh does the same.
-const workPrefix = ".docklayout-install-";
+const workPrefix = ".rubberdock-install-";
+const oldWorkPrefix = ".docklayout-install-";
 const ownerText = `${bundleId} temporary files\n`;
 
 function makeWork(dir) {
@@ -159,22 +172,50 @@ function discard(app, work) {
   fs.rmSync(condemned, { recursive: true, force: true });
 }
 
+function journalValue(work, name) {
+  const file = path.join(work, name);
+  return lstat(file)?.isFile() ? fs.readFileSync(file, "utf8") : undefined;
+}
+
+function journalApp(work, key) {
+  const name = path.basename(work).startsWith(oldWorkPrefix) ? oldAppName : journalValue(work, key);
+  if (!appNames.includes(name)) {
+    throw new Error(`Can't read ${key} in ${work}. The recovery files were left in place.`);
+  }
+  return path.join(path.dirname(work), name);
+}
+
 /**
  * Puts the old app back if its place is empty, then removes this run's files.
  * Returns whether it put the app back. Call with the install lock held.
  */
-function settle(work, app) {
+function settle(work) {
   if (!isOurWork(work)) {
     return false;
   }
   const previous = path.join(work, "previous.app");
   let restored = false;
-  if (isOurApp(previous)) {
-    if (!lstat(app)) {
-      fs.renameSync(previous, app);
-      restored = true;
-    } else if (isOurApp(app)) {
+  if (lstat(previous)) {
+    const original = journalApp(work, "original");
+    const app = journalApp(work, "destination");
+    const candidate = path.basename(work).startsWith(workPrefix) ? journalValue(work, "candidate") : undefined;
+    if (!ownsApp(previous)) {
+      throw new Error(`The recovery copy in ${work} was left alone. Inspect that folder before retrying.`);
+    }
+    if (ownsApp(app) && String(lstat(app).ino) === candidate && (original === app || !lstat(original))) {
       discard(previous, work);
+    } else if (!lstat(original)) {
+      fs.renameSync(previous, original);
+      restored = true;
+    } else {
+      throw new Error(`Your old app is safe in ${previous}. Move the copy at ${original} aside before retrying.`);
+    }
+  }
+  if (path.basename(work).startsWith(workPrefix)) {
+    for (const name of ["original", "destination", "candidate"]) {
+      if (journalValue(work, name) !== undefined) {
+        fs.unlinkSync(path.join(work, name));
+      }
     }
   }
   for (const name of ["new.app", "discard.app"]) {
@@ -191,7 +232,7 @@ function settle(work, app) {
 function recover() {
   for (const dir of appDirs) {
     for (const name of lstat(dir) ? fs.readdirSync(dir) : []) {
-      if (name.startsWith(workPrefix) && settle(path.join(dir, name), path.join(dir, appName))) {
+      if ([workPrefix, oldWorkPrefix].some((prefix) => name.startsWith(prefix)) && settle(path.join(dir, name))) {
         console.log("Put back the app from an install that didn't finish.");
       }
     }
@@ -219,7 +260,7 @@ async function lock() {
     holder.stdout.once("data", (data) => resolve(data.toString().trim()));
   });
   if (answer === "busy") {
-    throw new Error("Another Dock Layout install or uninstall is already running. Wait for it, then run this again.");
+    throw new Error("Another RubberDock install or uninstall is already running. Wait for it, then run this again.");
   }
   if (answer !== "locked") {
     throw new Error(`Couldn't lock ${file}. Nothing was changed.`);
@@ -231,7 +272,7 @@ async function lock() {
 function validate(app, version) {
   const problem = (what) => new Error(`The downloaded app ${what}. Nothing was installed.`);
   if (!isOurApp(app)) {
-    throw problem("isn't Dock Layout");
+    throw problem("isn't RubberDock");
   }
   if (infoValue(app, "CFBundleShortVersionString") !== version) {
     throw problem(`isn't version ${version}`);
@@ -267,46 +308,56 @@ function run([id, bundle]) {
 function quit(app) {
   const state = output("osascript", ["-l", "JavaScript", "-e", quitScript, bundleId, app]);
   if (state !== "none" && state !== "quit") {
-    throw new Error("Couldn't quit Dock Layout. Quit it from its menu, then run this again.");
+    throw new Error("Couldn't quit RubberDock. Quit it from its menu, then run this again.");
   }
   return state === "quit";
 }
 
 /** Quits the app, and checks that what is there afterwards is still ours to move. */
 function quitForRemoval(app) {
+  const before = lstat(app);
+  if (!ownsApp(app)) {
+    throw new Error(`${app} isn't a RubberDock install owned by this user. It was left alone.`);
+  }
   const wasRunning = quit(app);
-  if (!isOurApp(app)) {
+  const after = lstat(app);
+  if (!ownsApp(app) || before.dev !== after.dev || before.ino !== after.ino) {
     throw new Error(`${app} was changed by something else. It was left alone.`);
   }
   return wasRunning;
 }
 
 /** Swaps in the new app by renaming. If that fails, the old app is put back. */
-function replace(work, app) {
+function replace(work, app, original) {
   const staged = path.join(work, "new.app");
   const previous = path.join(work, "previous.app");
-  const hadApp = Boolean(lstat(app));
-  const wasRunning = hadApp && quitForRemoval(app);
+  for (const [key, value] of Object.entries({
+    original: path.basename(original || app),
+    destination: path.basename(app),
+    candidate: String(lstat(staged).ino),
+  })) {
+    fs.writeFileSync(path.join(work, key), value, { flag: "wx" });
+  }
+
+  if (singleInstalledApp() !== original) {
+    throw new Error("An occupied install path changed while downloading. Nothing was replaced.");
+  }
+  const wasRunning = original ? quitForRemoval(original) : false;
   try {
-    if (hadApp) {
-      fs.renameSync(app, previous);
+    if (singleInstalledApp() !== original) {
+      throw new Error("An occupied install path changed while quitting. Nothing was replaced.");
+    }
+    if (original) {
+      fs.renameSync(original, previous);
     }
     if (lstat(app)) {
       throw new Error(`Something else was put at ${app}.`);
     }
     fs.renameSync(staged, app);
   } catch (error) {
-    if (hadApp && lstat(previous)) {
-      if (lstat(app)) {
-        throw new Error(
-          `${error.message}\nYour old Dock Layout is safe in ${previous}\n` +
-            `Move ${app} away and run this again to put it back.`
-        );
-      }
-      fs.renameSync(previous, app);
-    }
-    if (wasRunning) {
-      spawnSync("open", [app]);
+    const restored = settle(work);
+    if (wasRunning && (restored || ownsApp(original))) {
+      spawnSync("open", [original]);
     }
     throw error;
   }
@@ -319,9 +370,14 @@ function linkTarget(link) {
   return stat && stat.isSymbolicLink() ? path.resolve(path.dirname(link), fs.readlinkSync(link)) : undefined;
 }
 
-function linkCommand(app) {
+function linkCommand(app, original) {
   const target = linkTarget(binLink);
-  const ours = target && (target.endsWith(helper(`/${appName}`)) || target.startsWith(legacySupport + path.sep));
+  const old = path.join(path.dirname(app), oldAppName);
+  const managed = [helper(app), original && helper(original), path.join(legacySupport, "docklayout")];
+  if (!lstat(old)) {
+    managed.push(helper(old));
+  }
+  const ours = target && managed.includes(target);
   if (lstat(binLink) && !ours) {
     console.warn(`Left ${binLink} alone: this installer didn't make it. The command is at ${helper(app)}`);
     return;
@@ -369,24 +425,24 @@ async function install() {
   checkMac();
   await lock();
   recover();
-  const dir = destination();
-  const app = path.join(dir, appName);
-  if (lstat(app) && !isOurApp(app)) {
-    throw new Error(`${app} isn't a Dock Layout app this installer can replace. Move it away, then run this again.`);
+  const original = singleInstalledApp();
+  if (original && !ownsApp(original)) {
+    throw new Error(`${original} isn't a RubberDock install owned by this user. It was left alone.`);
   }
+  const dir = destination(original);
 
   const release = await latestDmg();
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "docklayout-"));
   cleanups.push(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const dmg = path.join(tmp, "DockLayout.dmg");
   const mount = path.join(tmp, "mount");
-  console.log(`Downloading Dock Layout ${release.version}…`);
+  console.log(`Downloading RubberDock ${release.version}…`);
   await download(release, dmg);
 
   // Staged next to the destination, so the swap is a rename on one disk.
   fs.mkdirSync(dir, { recursive: true });
   const work = makeWork(dir);
-  cleanups.push(() => settle(work, app));
+  cleanups.push(() => settle(work));
   const staged = path.join(work, "new.app");
   fs.mkdirSync(mount);
   run("hdiutil", ["attach", dmg, "-nobrowse", "-readonly", "-noautoopen", "-quiet", "-mountpoint", mount]);
@@ -395,18 +451,30 @@ async function install() {
       run("hdiutil", ["detach", mount, "-force", "-quiet"]);
     }
   });
+  const payloads = appNames.filter((name) => lstat(path.join(mount, name)));
+  if (payloads.length !== 1) {
+    throw new Error("The downloaded disk image must contain exactly one RubberDock or legacy Dock Layout app.");
+  }
+  const [payload] = payloads;
+  // A new bootstrap also works against the published legacy release, without
+  // renaming a RubberDock installation back to its old name.
+  const app = path.join(dir, original && path.basename(original) === appName ? appName : payload);
+  const source = path.join(mount, payload);
+  if (!isOurApp(source)) {
+    throw new Error("The downloaded disk image contains an unrecognized app.");
+  }
   // ditto keeps the bundle's code signature intact.
-  run("ditto", [path.join(mount, appName), staged]);
+  run("ditto", [source, staged]);
   validate(staged, release.version);
-  replace(work, app);
+  replace(work, app, original);
 
-  attempt("link the docklayout command", () => linkCommand(app));
+  attempt("link the docklayout command", () => linkCommand(app, original));
   attempt("copy the tab completion", () => copyCompletion(app));
   // On first launch the app turns on Start at Login and cleans up the
   // pre-0.3 npx install (its login agent and Python script).
   attempt("open the app, so open it yourself", () => run("open", [app]));
 
-  console.log(`Dock Layout ${release.version} is installed in ${dir}. Look for the dock icon in the menu bar.`);
+  console.log(`RubberDock ${release.version} is installed in ${dir}. Look for the dock icon in the menu bar.`);
   console.log("Click it to switch, or to save the Dock you have now.");
   console.log("");
   console.log("Terminal:");
@@ -443,20 +511,22 @@ async function uninstall() {
   checkMac();
   await lock();
   recover();
-  for (const dir of appDirs) {
-    const app = path.join(dir, appName);
-    if (isOurApp(app)) {
-      quitForRemoval(app);
-      const work = makeWork(dir);
-      discard(app, work);
-      settle(work, app);
-    } else if (lstat(app)) {
-      console.warn(`Left ${app} alone: it isn't a Dock Layout app this installer made.`);
+  const app = singleInstalledApp();
+  if (app && ownsApp(app)) {
+    quitForRemoval(app);
+    if (singleInstalledApp() !== app) {
+      throw new Error("An occupied install path changed while quitting. Nothing was removed.");
     }
+    const work = makeWork(path.dirname(app));
+    discard(app, work);
+    settle(work);
+  } else if (app) {
+    console.warn(`Left ${app} alone: it isn't a RubberDock install owned by this user.`);
   }
 
   const target = linkTarget(binLink);
-  if (target && (appDirs.some((dir) => target === helper(path.join(dir, appName))) || target.startsWith(legacySupport + path.sep))) {
+  if (target && (appPaths.some((candidate) => target === helper(candidate) && !lstat(candidate)) ||
+                 target === path.join(legacySupport, "docklayout"))) {
     fs.unlinkSync(binLink);
   }
   if (isOurCompletion()) {
@@ -467,7 +537,7 @@ async function uninstall() {
   // Left behind by the pre-0.3 npx install.
   spawnSync("launchctl", ["bootout", `gui/${process.getuid()}/${bundleId}`], { stdio: "ignore" });
   fs.rmSync(path.join(home, "Library", "LaunchAgents", `${bundleId}.plist`), { force: true });
-  if (isOurApp(path.join(legacySupport, "DockLayout.app"))) {
+  if (ownsApp(path.join(legacySupport, "DockLayout.app"))) {
     fs.rmSync(path.join(legacySupport, "DockLayout.app"), { recursive: true, force: true });
   }
   if (isLegacyCommand(path.join(legacySupport, "docklayout"))) {
@@ -475,7 +545,7 @@ async function uninstall() {
   }
   removeIfEmpty(legacySupport);
 
-  console.log("Removed Dock Layout.");
+  console.log("Removed RubberDock.");
   console.log("Saved layouts are still in ~/.config/docklayout/layouts");
   if (zshrcMentionsCompletion()) {
     console.log("You can also delete the docklayout lines from ~/.zshrc.");
@@ -484,9 +554,9 @@ async function uninstall() {
 
 function forward(args) {
   checkMac();
-  const app = installedApp();
-  if (!app) {
-    throw new Error("Dock Layout isn't installed. Install it with: npx github:nicolas-webdev/docklayout");
+  const app = singleInstalledApp();
+  if (!app || !isOurApp(app)) {
+    throw new Error("RubberDock isn't installed. Install it with: npx github:nicolas-webdev/docklayout");
   }
   const result = spawnSync(helper(app), args, { stdio: "inherit" });
   process.exitCode = result.status === null ? 1 : result.status;

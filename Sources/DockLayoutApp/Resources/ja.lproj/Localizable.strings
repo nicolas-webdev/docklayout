@@ -1,4 +1,4 @@
-"app.quit" = "Dock Layout を終了";
+"app.quit" = "RubberDock を終了";
 "app.unchanged" = "変更はありません。";
 "backup.accessibility" = "以前の Dock、新しい順";
 "backup.already" = "Dock はすでにそのバックアップと同じです";
@@ -47,7 +47,7 @@
 "error.snapshotContents" = "想定外の内容が含まれています";
 "error.snapshotCount" = "レイアウト数が上限を超えています";
 "error.snapshotDuplicate" = "「%1$@」が重複しています";
-"error.snapshotFormat" = "Dock Layout のファイル形式ではありません";
+"error.snapshotFormat" = "RubberDock のファイル形式ではありません";
 "error.snapshotLayout" = "「%1$@」は Dock のレイアウトではありません";
 "error.snapshotSize" = "ファイルサイズが上限を超えています";
 "error.snapshotUnnamed" = "名前付きレイアウトとして認識できない項目があります";
@@ -75,11 +75,11 @@
 "error.syncUnsafeFile" = "「%1$@」は通常のファイルではないか、サイズが上限を超えています。同期は行われませんでした。";
 "error.syncUnverified" = "GitHub の応答を検証できませんでした。この Mac のレイアウトは変更されていません。";
 "error.unreadable" = "無効な plist：%1$@";
-"error.updateAsset" = "バージョン %1$@ に検証できる Dock Layout のディスクイメージがありません。";
+"error.updateAsset" = "バージョン %1$@ に検証できる RubberDock のディスクイメージがありません。";
 "error.updateChecksum" = "ディスクイメージが公開されている SHA-256 チェックサムと一致しません。";
 "error.updateHTTP" = "GitHub が HTTP %1$@ を返しました。";
 "error.updateRedirect" = "GitHub が想定外のアドレスにリダイレクトしました。";
-"error.updateRelease" = "GitHub から Dock Layout の安定版を取得できませんでした。";
+"error.updateRelease" = "GitHub から RubberDock の安定版を取得できませんでした。";
 "error.updateSize" = "ディスクイメージまたはリリース情報のサイズが想定と異なります。";
 "group.createError" = "グループを作成できませんでした";
 "group.destination" = "移動先のグループ";
@@ -151,11 +151,11 @@
 "preview.spacer" = "スペーサー";
 "preview.title" = "「%1$@」のプレビュー";
 "preview.unknown" = "不明な項目";
-"status.accessibility" = "Dock Layout メニューバー";
+"status.accessibility" = "RubberDock メニューバー";
 "sync.alreadySetUp" = "すでに「%1$@」に接続しています。別のリポジトリに接続するには、先に接続を解除してください。";
 "sync.badState" = "この Mac の同期設定を読み込めませんでした。接続を解除してから、リポジトリを設定し直してください。";
 "sync.complete" = "同期が完了しました";
-"sync.configureBody" = "Dock Layout 専用の既存の非公開 GitHub リポジトリを入力してください。同期には GitHub CLI のログイン情報を使用します。";
+"sync.configureBody" = "RubberDock 専用の既存の非公開 GitHub リポジトリを入力してください。同期には GitHub CLI のログイン情報を使用します。";
 "sync.configureError" = "クラウド同期を設定できませんでした";
 "sync.configureMenu" = "設定…";
 "sync.configureTitle" = "クラウド同期を設定";
@@ -190,7 +190,7 @@
 "sync.syncing" = "レイアウトを同期中…";
 "sync.uploaded" = "アップロード：%1$ld 件";
 "sync.verifying" = "リポジトリを確認中…";
-"update.available" = "Dock Layout %1$@ が利用できます";
+"update.available" = "RubberDock %1$@ が利用できます";
 "update.checkError" = "アップデートを確認できませんでした";
 "update.checkMenu" = "アップデートを確認…";
 "update.checking" = "アップデートを確認中…";
@@ -203,6 +203,6 @@
 "update.openError" = "ディスクイメージを開けませんでした";
 "update.openRetry" = "「アップデートを確認」をもう一度選んでください。";
 "update.retry" = "再試行するには「アップデートを確認」を選んでください。";
-"update.upToDate" = "Dock Layout は最新です";
+"update.upToDate" = "RubberDock は最新です";
 "update.verified" = "アップデートを検証しました";
-"update.verifiedBody" = "ディスクイメージを開き、「アプリケーション」の Dock Layout を置き換えます。";
+"update.verifiedBody" = "インストールする前に、古いアプリを終了してください。Dock Layout.app がある場合はゴミ箱に移動してから、RubberDock.app を「アプリケーション」にドラッグします。その後、「アプリケーション」から RubberDock を開きます。";

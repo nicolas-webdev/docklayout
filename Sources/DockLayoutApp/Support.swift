@@ -122,14 +122,31 @@ enum CommandLineTool {
         (try? FileManager.default.destinationOfSymbolicLink(atPath: link.path)) == bundled.path
     }
 
-    /// If the link points into another copy of Dock Layout (say the build in
-    /// dist/ before the app moved to /Applications), point it at this one.
+    /// Follow a managed application link after a move, including the old
+    /// Applications name after a Finder upgrade.
     static func followThisCopy() {
         guard let target = try? FileManager.default.destinationOfSymbolicLink(atPath: link.path),
-              target != bundled.path,
-              target.hasSuffix(".app/Contents/Helpers/docklayout")
+              target != bundled.path, ownsLink(to: target)
         else { return }
         _ = try? install()
+    }
+
+    private static func ownsLink(to target: String) -> Bool {
+        let manager = FileManager.default
+        let home = manager.homeDirectoryForCurrentUser
+        let resolved = URL(fileURLWithPath: target, relativeTo: link.deletingLastPathComponent()).standardizedFileURL
+        if resolved == home.appendingPathComponent("Library/Application Support/docklayout/docklayout") {
+            return true
+        }
+        let helperPath = "/Contents/Helpers/docklayout"
+        guard resolved.path.hasSuffix(helperPath) else { return false }
+        let app = URL(fileURLWithPath: String(resolved.path.dropLast(helperPath.count)), isDirectory: true)
+        if let id = Bundle.main.bundleIdentifier, Bundle(url: app)?.bundleIdentifier == id { return true }
+        let knownDirectory = ["/Applications", home.appendingPathComponent("Applications").path]
+            .contains(app.deletingLastPathComponent().path)
+        let knownName = ["RubberDock.app", "Dock Layout.app"].contains(app.lastPathComponent)
+        return knownDirectory && knownName && !manager.fileExists(atPath: app.path) &&
+            (try? manager.destinationOfSymbolicLink(atPath: app.path)) == nil
     }
 
     @discardableResult
@@ -139,13 +156,20 @@ enum CommandLineTool {
             throw CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: bundled.path])
         }
         try manager.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
-        // Replace an older symlink (such as the npx install's), never a real file.
-        if (try? manager.destinationOfSymbolicLink(atPath: link.path)) != nil {
-            try manager.removeItem(at: link)
-        } else if manager.fileExists(atPath: link.path) {
-            throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: link.path])
+        if let target = try? manager.destinationOfSymbolicLink(atPath: link.path) {
+            if target == bundled.path { return link }
+            guard ownsLink(to: target) else {
+                throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: link.path])
+            }
+            let replacement = link.deletingLastPathComponent().appendingPathComponent(".docklayout-" + UUID().uuidString)
+            try manager.createSymbolicLink(at: replacement, withDestinationURL: bundled)
+            defer { try? manager.removeItem(at: replacement) }
+            guard rename(replacement.path, link.path) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+        } else {
+            try manager.createSymbolicLink(at: link, withDestinationURL: bundled)
         }
-        try manager.createSymbolicLink(at: link, withDestinationURL: bundled)
         return link
     }
 }
@@ -183,16 +207,26 @@ enum Migration {
         let firstLaunch = !defaults.bool(forKey: "launchedBefore")
         defaults.set(true, forKey: "launchedBefore")
 
-        let hadLegacyAgent = FileManager.default.fileExists(atPath: agent.path)
+        let manager = FileManager.default
+        let hadLegacyAgent = manager.fileExists(atPath: agent.path)
+        let legacySupport = home.appendingPathComponent("Library/Application Support/docklayout")
         if hadLegacyAgent {
-            try? FileManager.default.removeItem(at: agent)
-            // The old npx install, the Python CLI it shipped, and its PATH link.
-            let legacySupport = home.appendingPathComponent("Library/Application Support/docklayout")
-            if let target = try? FileManager.default.destinationOfSymbolicLink(atPath: CommandLineTool.link.path),
-               target.hasPrefix(legacySupport.path) {
-                _ = try? CommandLineTool.install()
+            try? manager.removeItem(at: agent)
+        }
+        if hadLegacyAgent, (try? manager.destinationOfSymbolicLink(atPath: legacySupport.path)) == nil {
+            let command = legacySupport.appendingPathComponent("docklayout")
+            let oldApp = legacySupport.appendingPathComponent("DockLayout.app")
+            if Bundle(url: oldApp)?.bundleIdentifier == legacyLabel,
+               (try? manager.destinationOfSymbolicLink(atPath: oldApp.path)) == nil {
+                try? manager.removeItem(at: oldApp)
             }
-            try? FileManager.default.removeItem(at: legacySupport)
+            if (try? manager.destinationOfSymbolicLink(atPath: command.path)) == nil,
+               (try? String(contentsOf: command, encoding: .utf8))?.contains(#""""Save and load macOS Dock layouts."#) == true {
+                try? manager.removeItem(at: command)
+            }
+            if (try? manager.contentsOfDirectory(atPath: legacySupport.path))?.isEmpty == true {
+                try? manager.removeItem(at: legacySupport)
+            }
         }
 
         CommandLineTool.followThisCopy()

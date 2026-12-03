@@ -9,7 +9,7 @@
 
 RubberDock snapshots the apps, folders, stacks, and spacers on your Dock. Choose a saved layout from the menu bar or the terminal to restore that exact row. RubberDock leaves icon size, autohide, magnification, and hot corners as you set them.
 
-*Formerly Dock Layout. Current downloads still appear as Dock Layout on macOS.*
+*Formerly Dock Layout. The v0.5.0 and earlier downloads still appear as Dock Layout on macOS.*
 
 <a name="demo"></a>
 
@@ -27,18 +27,21 @@ You need macOS 13 or newer, on Apple silicon or Intel. Pick either way; both ins
 npx github:nicolas-webdev/docklayout
 ```
 
-This downloads the latest release into Applications, opens it, and links the `docklayout` command into `~/.local/bin`. Run it again to update. The new app is checked before it replaces the old one, and if anything fails the old one stays. Your shell profile is never edited.
+This downloads the latest release, checks it, replaces the previous app, and links the `docklayout` command into `~/.local/bin`. Run it again to update. If the swap fails, the installer restores the old app at its original path. If both app names are present, the installer asks you to move the extra copy aside before retrying.
 
 **Or download it:**
 
 1. Download `DockLayout-<version>.dmg` from [Releases](https://github.com/nicolas-webdev/docklayout/releases).
-2. Drag **Dock Layout** into Applications and open it.
+2. If the disk image opens as **RubberDock** and you have **Dock Layout.app**, follow the **Upgrade from Dock Layout** instructions inside the image before dragging the app. Quit the old copy and move it to the Trash first. Check both `/Applications` and `~/Applications` if you have both folders. Keep the old app in the Trash until the new app opens.
+3. Drag **RubberDock.app** into Applications and open it from there. For the archived v0.5.0 image, the old bundle is named **Dock Layout.app**. Those older artifacts were ad-hoc signed and can be rejected by Gatekeeper.
 
-The app isn't notarized yet, so a downloaded copy is blocked the first time. Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to Dock Layout. You only do this once. The `npx` install skips this step.
+The wire filename stays `DockLayout-<version>.dmg` so **Check for Updates…** in v0.5.0 can download the new image. Its v0.5.0 prompt still says to replace Dock Layout. Use the migration instructions in the mounted image when the bundle names differ.
 
 A dock icon appears in the menu bar. Click it to switch layouts, or to save the Dock you have arranged right now. It starts again when you log in. Open **Language** in the menu bar menu to choose **System Default**, **English**, or **日本語**.
 
-Coming from an older `npx` install? Install either way and open the app once. It quits the old version, removes its login agent and Python script, and takes over Start at Login and the `docklayout` command.
+Upgrading from Dock Layout? Use the unpinned `npx` command above once the RubberDock release is available, or use the instructions in the disk image. Your layouts, backups and private sync settings are stored in `~/.config/docklayout`. After a Finder upgrade, check **Start at Login** and choose **Install Command Line Tool…** if you need to link the command again.
+
+The bootstrap pinned to `npx github:nicolas-webdev/docklayout#v0.5.0` still asks GitHub for the latest release, then requires a literal `Dock Layout.app` inside the DMG. It fails before replacing the old copy when the DMG contains `RubberDock.app`. The pinned bootstrap can forward commands only to the old bundle name and its uninstall only understands the old bundle path and link. It can still remove shared installer files such as the zsh completion. Use the unpinned command to manage RubberDock.
 
 ## Menu bar
 
@@ -58,7 +61,7 @@ Coming from an older `npx` install? Install either way and open the app once. It
 - **Open Layouts Folder** shows the saved files in Finder.
 - **Install Command Line Tool…** links `docklayout` into `~/.local/bin` (see below).
 - **Start at Login** is on after install. It also appears in System Settings → General → Login Items.
-- **Quit Dock Layout** removes the icon until the next login.
+- **Quit RubberDock** removes the icon until the next login.
 
 ## Terminal
 
@@ -101,7 +104,7 @@ autoload -Uz compinit && compinit
 If you installed from the DMG, use the copy inside the app instead:
 
 ```zsh
-fpath=("/Applications/Dock Layout.app/Contents/Resources/completions" $fpath)
+fpath=("/Applications/RubberDock.app/Contents/Resources/completions" $fpath)
 autoload -Uz compinit && compinit
 ```
 
@@ -118,7 +121,7 @@ Optional, and off until you set it up. `docklayout sync` keeps your saved layout
 - docklayout checks that the repository is private before every upload. It can't help if you make it public or add people later.
 - Backups, settings, and the Dock you have now are never uploaded.
 
-You need [GitHub's `gh` command](https://cli.github.com), signed in with `gh auth login`, and a private repository dedicated to Dock Layout. Dock Layout uses that sign-in through `gh`. Create the repository [on GitHub](https://github.com/new), then choose **Cloud Sync → Configure…** on each Mac. Read the opt-in warning and connect. Choose **Sync Now** whenever you want to exchange layouts.
+You need [GitHub's `gh` command](https://cli.github.com), signed in with `gh auth login`, and a private repository dedicated to RubberDock. RubberDock uses that sign-in through `gh`. Create the repository [on GitHub](https://github.com/new), then choose **Cloud Sync → Configure…** on each Mac. Read the opt-in warning and connect. Choose **Sync Now** whenever you want to exchange layouts.
 
 The same setup is available in the terminal:
 
@@ -146,7 +149,7 @@ Two arrays from the Dock preferences, and nothing else:
 
 Each tile's bookmark data is stored as-is. The tool does not rebuild the Dock from a list of app names, so order and spacers survive.
 
-Saved layouts live in `~/.config/docklayout/layouts/<name>.plist` on your Mac. They can contain paths to apps on that computer. Dock Layout uploads them only when you set up [sync](#sync-between-macs) and choose **Sync Now** or run `docklayout sync`.
+Saved layouts live in `~/.config/docklayout/layouts/<name>.plist` on your Mac. They can contain paths to apps on that computer. RubberDock uploads them only when you set up [sync](#sync-between-macs) and choose **Sync Now** or run `docklayout sync`.
 
 ```bash
 export DOCKLAYOUT_DIR="$HOME/.config/docklayout"
@@ -161,7 +164,7 @@ Layouts saved by the earlier Python version load as they are.
 npx github:nicolas-webdev/docklayout uninstall
 ```
 
-Or quit Dock Layout and move it to the Trash. Without Node, `./uninstall.sh` from this repository does the same as the command above.
+Or quit RubberDock and move it to the Trash. Without Node, `./uninstall.sh` from this repository does the same as the command above.
 
 Only what the installer made is removed. A different `docklayout` command, such as Homebrew's, is left alone, and so is `~/.zshrc`.
 
@@ -186,13 +189,13 @@ swift run DockLayoutChecks   # core checks
 scripts/check-app.sh         # menu and dialogs, against a fake Dock
 scripts/check-sync.sh        # sync, against a stand-in for GitHub
 npm test                     # installer and uninstaller, in scratch folders
-scripts/build-app.sh         # → dist/Dock Layout.app
+scripts/build-app.sh         # → dist/RubberDock.app
 scripts/make-dmg.sh          # → dist/DockLayout-<version>.dmg
 ```
 
-`build-app.sh` builds for Apple silicon and Intel and merges them. Set `ARCHS=arm64` to build one. If an architecture can't be linked on your machine it is skipped with a warning. Builds are ad-hoc signed unless you set `SIGN_IDENTITY` to a Developer ID. `make-dmg.sh` notarizes when `NOTARY_PROFILE` is set.
+`build-app.sh` builds for Apple silicon and Intel and merges them. Set `ARCHS=arm64` for a single-architecture development build. If an architecture can't be linked, the build emits a warning. `scripts/check-dmg.sh` checks that the resulting installer contains both architectures. CI builds ad-hoc signed development artifacts, including on tag pushes. Follow the [distribution guide](docs/distribution.md) to publish a signed and notarized candidate.
 
-The version lives in `Sources/DockLayoutCore/Version.swift`. Pushing a `v*` tag builds the DMG on GitHub Actions and attaches it to a release.
+The release version lives in `Sources/DockLayoutCore/Version.swift` and `package.json`.
 
 | Path | What it is |
 | --- | --- |

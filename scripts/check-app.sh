@@ -2,7 +2,7 @@
 # Checks the menu bar app's menu and dialogs against a fake Dock.
 #
 #   SNAPSHOTS=<folder>   also draw each dialog to a PNG there, without opening a window
-#   scripts/check-app.sh ["dist/Dock Layout.app"]   check the shipped catalogs and app startup
+#   scripts/check-app.sh ["dist/RubberDock.app"]   check the shipped catalogs and app startup
 #
 # Compiles the app's sources with a different main.swift: an executable target
 # can't be imported, and test targets need full Xcode.
