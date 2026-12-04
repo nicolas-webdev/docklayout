@@ -1,0 +1,29 @@
+Upgrading from Dock Layout
+
+1. Quit Dock Layout from its menu bar menu if it is running.
+2. In Finder, look for Dock Layout.app in Applications and in your home
+   folder’s Applications folder, if you have one. Move the old app to the
+   Trash and leave it there until you have confirmed RubberDock opens.
+3. Drag RubberDock.app onto Applications in this disk image. Open RubberDock
+   from Applications and check Start at Login in its menu.
+
+Your layouts, backups and sync settings stay in ~/.config/docklayout.
+If you already linked the docklayout command, RubberDock follows the moved
+app. To set up the command for the first time, choose Install Command
+Line Tool… in its menu.
+
+
+Dock Layout からの移行
+
+1. Dock Layout が起動している場合は、メニューバーのメニューから終了します。
+2. Finder で「アプリケーション」と、ホームフォルダ内の「アプリケーション」
+   （ある場合）を確認します。古い Dock Layout.app をゴミ箱に移動し、
+   RubberDock が開くことを確認するまでゴミ箱を空にしないでください。
+3. このディスクイメージの RubberDock.app を「アプリケーション」にドラッグします。
+   「アプリケーション」から RubberDock を開き、メニューの「ログイン時に起動」
+   の設定を確認します。
+
+保存済みレイアウト、バックアップ、同期設定は ~/.config/docklayout に残ります。
+既に設定済みの docklayout コマンドは、新しいアプリを参照するようになります。
+初めて設定する場合は、メニューの「コマンドラインツールをインストール…」を
+選択してください。

@@ -103,7 +103,7 @@ struct UpdateClient {
             // Preserve macOS's normal handling of a file downloaded from the web.
             try (file as NSURL).setResourceValue([
                 kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload as String,
-                kLSQuarantineAgentNameKey as String: "Dock Layout",
+                kLSQuarantineAgentNameKey as String: "RubberDock",
                 kLSQuarantineDataURLKey as String: asset.url,
             ], forKey: .quarantinePropertiesKey)
             return file

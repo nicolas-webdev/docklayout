@@ -1,4 +1,4 @@
-"app.quit" = "Quit Dock Layout";
+"app.quit" = "Quit RubberDock";
 "app.unchanged" = "Nothing was changed.";
 "backup.accessibility" = "Previous Docks, newest first";
 "backup.already" = "The Dock already matches that backup";
@@ -47,7 +47,7 @@
 "error.snapshotContents" = "it has unexpected contents";
 "error.snapshotCount" = "it holds too many layouts";
 "error.snapshotDuplicate" = "it holds %1$@ twice";
-"error.snapshotFormat" = "it isn't a Dock Layout file";
+"error.snapshotFormat" = "it isn't a RubberDock file";
 "error.snapshotLayout" = "%1$@ isn't a Dock layout";
 "error.snapshotSize" = "it is too large";
 "error.snapshotUnnamed" = "it has an entry that isn't a named layout";
@@ -75,11 +75,11 @@
 "error.syncUnsafeFile" = "%1$@ isn't an ordinary file, or is too large. Nothing was synced.";
 "error.syncUnverified" = "GitHub gave an answer docklayout can't verify. No layout here was changed.";
 "error.unreadable" = "Unexpected plist: %1$@";
-"error.updateAsset" = "Version %1$@ has no verifiable Dock Layout disk image.";
+"error.updateAsset" = "Version %1$@ has no verifiable RubberDock disk image.";
 "error.updateChecksum" = "The disk image does not match the published SHA-256 checksum.";
 "error.updateHTTP" = "GitHub returned HTTP %1$@.";
 "error.updateRedirect" = "GitHub redirected to an unexpected address.";
-"error.updateRelease" = "GitHub did not return a stable Dock Layout version.";
+"error.updateRelease" = "GitHub did not return a stable RubberDock version.";
 "error.updateSize" = "The disk image or release response has an unexpected size.";
 "group.createError" = "Couldn't create group";
 "group.destination" = "Destination group";
@@ -151,11 +151,11 @@
 "preview.spacer" = "Spacer";
 "preview.title" = "Preview of %1$@";
 "preview.unknown" = "Unknown item";
-"status.accessibility" = "Dock Layout";
+"status.accessibility" = "RubberDock";
 "sync.alreadySetUp" = "Cloud Sync already uses %1$@. Choose Disconnect before connecting a different repository.";
 "sync.badState" = "The local sync settings couldn't be read. Disconnect, then configure the repository again.";
 "sync.complete" = "Sync Complete";
-"sync.configureBody" = "Enter an existing private GitHub repository dedicated to Dock Layout. Sync uses your GitHub CLI sign-in.";
+"sync.configureBody" = "Enter an existing private GitHub repository dedicated to RubberDock. Sync uses your GitHub CLI sign-in.";
 "sync.configureError" = "Couldn't configure Cloud Sync";
 "sync.configureMenu" = "Configure…";
 "sync.configureTitle" = "Configure Cloud Sync";
@@ -190,7 +190,7 @@
 "sync.syncing" = "Syncing layouts…";
 "sync.uploaded" = "Uploaded: %1$ld";
 "sync.verifying" = "Verifying repository…";
-"update.available" = "Dock Layout %1$@ is available";
+"update.available" = "RubberDock %1$@ is available";
 "update.checkError" = "Couldn't check for updates";
 "update.checkMenu" = "Check for Updates…";
 "update.checking" = "Checking for Updates…";
@@ -203,6 +203,6 @@
 "update.openError" = "Couldn't open the disk image";
 "update.openRetry" = "To retry, choose Check for Updates again.";
 "update.retry" = "Choose Check for Updates to retry.";
-"update.upToDate" = "Dock Layout is up to date";
+"update.upToDate" = "RubberDock is up to date";
 "update.verified" = "Update Verified";
-"update.verifiedBody" = "Open the disk image to replace Dock Layout in Applications.";
+"update.verifiedBody" = "Quit the old app before installing. If it is named Dock Layout.app, move it to the Trash before dragging RubberDock.app into Applications. Then open RubberDock from Applications.";

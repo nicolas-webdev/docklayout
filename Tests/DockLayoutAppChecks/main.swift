@@ -529,6 +529,11 @@ expect(cloudMessages.last?.contains("Couldn't disconnect Cloud Sync") == true &&
 let diskImage = Data("synthetic disk image bytes".utf8)
 let digest = "sha256:" + SHA256.hash(data: diskImage).map { String(format: "%02x", $0) }.joined()
 let newVersion = "0.10.0"
+expect(item("Quit RubberDock", in: fixtureApp(cloudA))?.keyEquivalent == "q",
+       "the English menu names RubberDock and preserves the Quit shortcut")
+expect(L10n.text("update.verifiedBody").contains("Dock Layout.app") &&
+       L10n.text("update.verifiedBody").contains("RubberDock.app"),
+       "the English update prompt names both bundles in the drag-install steps")
 let updatePath = ["Check for Updates…"]
 var updateMessages: [String] = []
 var fetched: [URL] = []
@@ -748,7 +753,7 @@ expect(item("直前の切り替えを取り消す", in: languageApp)?.isEnabled 
        item("以前の Dock を復元…", in: languageApp)?.isEnabled == false,
        "Japanese Undo and Restore preserve enabled state")
 expect(item("ログイン時に起動", in: languageApp)?.state == .off &&
-       item("Dock Layout を終了", in: languageApp)?.keyEquivalent == "q", "utility actions retain state and shortcut")
+       item("RubberDock を終了", in: languageApp)?.keyEquivalent == "q", "utility actions retain state and shortcut")
 
 languageApp.askName = { prompt in
     expect(prompt.alert.messageText == "Dock レイアウトを保存" &&
@@ -847,9 +852,13 @@ expect(L10n.text("sync.renamed", "one/%@repo", "two/docks").contains("one/%@repo
        L10n.text("sync.uploaded", 42) == "アップロード：42 件",
        "positional and numeric formatting preserves repeated arguments and literal percent signs")
 
+expect(L10n.text("update.verifiedBody").contains("ゴミ箱") &&
+       L10n.text("update.verifiedBody").contains("Dock Layout.app") &&
+       L10n.text("update.verifiedBody").contains("RubberDock.app"),
+       "the Japanese update prompt names both bundles and describes the Trash step")
 let japaneseUpdate = makeUpdateApp(releaseFixture(newVersion), download: Data(repeating: 0x41, count: diskImage.count))
 japaneseUpdate.confirm = { title, message, button in
-    expect(title == "Dock Layout 0.10.0 が利用できます" && button == "アップデートをダウンロード…" &&
+    expect(title == "RubberDock 0.10.0 が利用できます" && button == "アップデートをダウンロード…" &&
            message.contains("インストール済みバージョン：0.3.1") && message.contains("最新の安定版：0.10.0"),
            "Japanese update displays both exact version identifiers before download")
     snapshot(Dialogs.confirmation(title, body: message, button: button), "ja-update-offer")

@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Builds "dist/Dock Layout.app": the menu bar app with the docklayout CLI inside.
+# Builds "dist/RubberDock.app": the menu bar app with the docklayout CLI inside.
 #
 #   scripts/build-app.sh
 #
@@ -15,7 +15,7 @@ BUILD_NUMBER="${BUILD_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)
 SIGN_IDENTITY="${SIGN_IDENTITY:--}"
 ARCHS=(${=ARCHS:-arm64 x86_64})
 
-APP="$ROOT/dist/Dock Layout.app"
+APP="$ROOT/dist/RubberDock.app"
 WORK="$ROOT/.build/app"
 rm -rf "$APP" "$WORK"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources/completions" "$WORK"
