@@ -1,4 +1,5 @@
 #!/bin/zsh
+# Verify the mounted installer without opening it. --distribution adds the publication checks.
 set -euo pipefail
 mode="${1:-}"
 if [[ "$mode" == --distribution ]]; then

@@ -1,4 +1,10 @@
 #!/bin/zsh
+# Builds "dist/RubberDock.app": the menu bar app with the docklayout CLI inside.
+#
+#   scripts/build-app.sh
+#
+# ARCHS="arm64"               build one architecture (default: arm64 x86_64, merged with lipo)
+# SIGN_IDENTITY="Developer ID Application: …"   sign for distribution (default: ad-hoc)
 set -euo pipefail
 
 ROOT="${0:A:h:h}"

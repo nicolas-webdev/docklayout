@@ -1,4 +1,10 @@
 #!/bin/zsh
+# Packs "dist/RubberDock.app" into dist/DockLayout-<version>.dmg.
+# Run scripts/build-app.sh first.
+#
+# NOTARY_PROFILE=<keychain profile>   also notarize and staple (needs a Developer ID
+#                                     signed build; create the profile once with
+#                                     `xcrun notarytool store-credentials`)
 set -euo pipefail
 
 ROOT="${0:A:h:h}"

@@ -1,3 +1,7 @@
+// Draws the app icon into an .iconset folder. scripts/build-app.sh runs this,
+// then turns the folder into AppIcon.icns with iconutil.
+//
+//   swift scripts/make-icon.swift build/AppIcon.iconset
 import AppKit
 
 let output = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)

@@ -1,4 +1,8 @@
 #!/bin/zsh
+# Runs docklayout commands that never touch the live Dock on fixture layouts in a
+# scratch folder, and diffs the output against Tests/cli-output.golden.
+#
+#   scripts/check-cli-output.sh [command]
 set -uo pipefail
 
 cd "${0:A:h:h}"
