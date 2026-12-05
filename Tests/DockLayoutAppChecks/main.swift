@@ -1,6 +1,3 @@
-// Drives the menu bar app's own menu and dialogs against an in-memory Dock and
-// a temporary folder. Run with scripts/check-app.sh. Nothing here reads or
-// changes the real Dock, login items, or saved layouts, and no window opens.
 import AppKit
 import CryptoKit
 import DockLayoutCore
@@ -70,7 +67,6 @@ func item(_ path: [String], in delegate: AppDelegate) -> NSMenuItem? {
     return nil
 }
 
-/// `layout` picks from a submenu, such as Rename Layout ▸ Focus.
 func click(_ title: String, _ layout: String? = nil, in delegate: AppDelegate = delegate) {
     click([title] + (layout.map { [$0] } ?? []), in: delegate)
 }
@@ -97,7 +93,6 @@ expect(item("Restore Previous Dock…")?.isEnabled == false, "Restore Previous D
 
 let start = Date(timeIntervalSinceNow: -3600)
 for (index, app) in ["Oldest", "Middle", "Newest"].enumerated() {
-    // The last two share a second.
     try layouts.store.backup(MemoryDock.layout(app), at: start.addingTimeInterval(index == 0 ? 0 : 60))
 }
 
@@ -129,16 +124,11 @@ click("Work")
 expect(dock.applied == 2 && layouts.backups().count == 5, "choosing the active layout doesn't switch")
 expect(informed == ["The Dock already matches Work"], "and says so")
 
-// MARK: Managing saved layouts
-
 func type(_ text: String, into prompt: NamePrompt) {
     prompt.field.stringValue = text
-    // What AppKit calls on each keystroke.
     prompt.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: prompt.field))
 }
 
-/// Draws a dialog to SNAPSHOTS/<name>-light.png and -dark.png, if SNAPSHOTS is
-/// set. The app's own views draw into a bitmap; no window opens.
 func snapshot(_ alert: NSAlert, _ name: String) {
     guard let folder = ProcessInfo.processInfo.environment["SNAPSHOTS"] else { return }
     alert.layout()
@@ -148,13 +138,11 @@ func snapshot(_ alert: NSAlert, _ name: String) {
             expect(false, "\(name) can be drawn")
             return
         }
-        // The window draws its background, not the views. A layer takes a fixed colour.
         view.wantsLayer = true
         view.effectiveAppearance.performAsCurrentDrawingAppearance {
             view.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
         }
         view.layoutSubtreeIfNeeded()
-        // App icons load in the background, after the first time they are drawn.
         view.cacheDisplay(in: view.bounds, to: drawn)
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
         view.cacheDisplay(in: view.bounds, to: drawn)
@@ -203,7 +191,6 @@ try shelf.store.write(["persistent-apps": [app("Notes")], "persistent-others": [
 dock.layout = full
 (dock.applied, dock.restarts) = (0, 0)
 
-// Preview
 var rows: [PreviewAlert.Row] = []
 manager.showPreview = { preview in
     rows = preview.rows
@@ -218,7 +205,7 @@ manager.showPreview = { preview in
     expect(preview.alert.informativeText.contains("1 item isn't where"), "it says an item is missing")
     expect(preview.table.accessibilityLabel() == "Full, in Dock order", "the list has a name for VoiceOver")
     snapshot(preview.alert, "preview")
-    preview.alert.layout() // as opening it does
+    preview.alert.layout()
     let escape = NSEvent.keyEvent(
         with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
         characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53
@@ -236,7 +223,7 @@ let long = PreviewAlert(name: "Long", preview: LayoutPreview(["persistent-apps":
 long.alert.layout()
 let visible = long.table.enclosingScrollView?.frame.height ?? 0
 expect(visible <= 290 && long.table.frame.height > visible, "a long layout scrolls instead of growing the dialog")
-RunLoop.main.run(until: Date().addingTimeInterval(0.5)) // AppKit would scroll with an animation
+RunLoop.main.run(until: Date().addingTimeInterval(0.5))
 expect(long.table.visibleRect.minY == 0, "and opens at the top")
 long.table.scrollRowToVisible(40)
 RunLoop.main.run(until: Date().addingTimeInterval(0.5))
@@ -244,7 +231,6 @@ expect(long.table.rows(in: long.table.visibleRect).contains(40), "and can scroll
 long.table.scrollRowToVisible(0)
 snapshot(long.alert, "preview-long")
 
-// Duplicate
 manager.askName = { prompt in
     expect(prompt.name == "Full-copy" && prompt.alert.buttons[0].isEnabled, "Duplicate offers a free name")
     expect(prompt.alert.buttons.map(\.title) == ["Duplicate", "Cancel"], "with Duplicate and Cancel")
@@ -275,7 +261,6 @@ manager.menuWillOpen(menu)
 expect(menu.items.filter { $0.state == .on && shelf.names().contains($0.title) }.map(\.title) == ["Compact", "Full"],
        "the layout and its copy are both checked")
 
-// Rename
 manager.askName = { prompt in
     expect(prompt.name == "Compact" && !prompt.alert.buttons[0].isEnabled && prompt.note.stringValue.isEmpty,
            "Rename starts with the current name and nothing to do")
@@ -292,7 +277,6 @@ manager.askName = { type("compact", into: $0); return $0.name }
 manage("Rename Layout", "Compact")
 expect(shelf.names() == ["compact", "Focus", "Full"], "Rename changes the case")
 
-// Another process got there first, between the dialog and the click.
 manager.askName = { prompt in
     type("Travel", into: prompt)
     try? shelf.store.write(full, as: "Travel")
@@ -317,8 +301,6 @@ manager.confirm = { _, _, _ in true }
 manage("Delete Layout", "Focus")
 expect(shelf.names() == ["compact", "Full"], "Delete removes the layout")
 expect(dock.applied == 0 && dock.restarts == 0 && shelf.backups().isEmpty, "managing layouts never applied or restarted the Dock")
-
-// MARK: Groups
 
 let groupMenu = "Layout Groups"
 let localLayoutsMenu = "Layouts"
@@ -393,8 +375,6 @@ expect(item("Switching the Dock…", in: manager)?.isEnabled == false &&
        "switching disables layout actions and clears active marks; preview stays available")
 waitFor { manager.busy }
 expect(dock.applied == 0, "the active grouped layout still skips a Dock switch")
-
-// MARK: Cloud Sync through the existing gh fixture
 
 let githubFolder = folder.appendingPathComponent("fixture-github", isDirectory: true)
 try FileManager.default.createDirectory(at: githubFolder, withIntermediateDirectories: true)
@@ -523,8 +503,6 @@ expect(item([cloudPath, "Sync settings couldn't be read"], in: macB) != nil, "un
 click(disconnect, in: macB)
 expect(cloudMessages.last?.contains("Couldn't disconnect Cloud Sync") == true &&
        FileManager.default.fileExists(atPath: marker.path), "disconnect cannot delete a directory at the sync state path")
-
-// MARK: Updates
 
 let diskImage = Data("synthetic disk image bytes".utf8)
 let digest = "sha256:" + SHA256.hash(data: diskImage).map { String(format: "%02x", $0) }.joined()
@@ -675,8 +653,6 @@ if ProcessInfo.processInfo.environment["LIVE_UPDATE_CHECK"] == "1" {
     expect(opened.count == 2, "live read-only GitHub check verifies the published DMG through the real HTTPS transport")
     if opened.count != 2 { print(updateMessages.last ?? "No update status reported") }
 }
-
-// MARK: Localization against the app's catalogs
 
 func catalog(_ language: String) throws -> [String: String] {
     let url = resources.url(forResource: "Localizable", withExtension: "strings", subdirectory: nil,

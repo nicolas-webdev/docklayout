@@ -175,7 +175,6 @@ struct SyncPlan {
         var conflicts: [SyncConflict] = []
         for (_, names) in Dictionary(grouping: Set(here.keys).union(there.keys), by: { $0.lowercased() })
         where names.count > 1 {
-            // `there` never holds two such names, so if there is one here, it is the other one.
             let mine = names.filter { here[$0] != nil }.sorted()
             if mine.count == 1, let other = names.first(where: { $0 != mine[0] }) {
                 conflicts.append(.capitals(here: mine[0], there: other))
@@ -267,7 +266,6 @@ public struct LayoutSync {
         _ = try remote.fetch(repository)
         try layouts.withDockLock {
             var state = try readState()?.state ?? SyncState(repository: repository)
-            // The same repository under a new name keeps what was synced.
             guard state.repository.id == repository.id else { throw SyncError.alreadySetUp(state.repository.name) }
             state.repository = repository
             try write(state)
@@ -277,8 +275,6 @@ public struct LayoutSync {
     /// Forgets the repository. Layouts stay as they are, here and on GitHub.
     public func turnOff() throws {
         try layouts.withDockLock {
-            // Sync state is one file. Never recursively remove a directory
-            // if something else was put at that path.
             guard unlink(stateURL.path) == 0 else {
                 if errno == ENOENT { throw SyncError.notSetUp }
                 throw SyncError.unsafeFile(stateURL.path)
@@ -316,7 +312,6 @@ public struct LayoutSync {
                 guard changed.isEmpty else { throw SyncError.changedHere(changed.sorted()) }
                 guard try readState()?.data == stateData else { throw SyncError.changedHere(["sync settings"]) }
             }
-            // Last, so as little time as possible passes between this check and the upload.
             try remote.verify(state.repository)
             try remote.upload(merged, to: state.repository, replacing: snapshot?.sha)
         }
@@ -340,8 +335,6 @@ public struct LayoutSync {
                 skipped.append(name)
                 plan.synced[name] = state.synced[name]
             }
-            // Written even if a download was skipped: what did sync must be
-            // remembered, or the next edit to it would look like a conflict.
             if plan.synced != state.synced {
                 try write(SyncState(repository: state.repository, synced: plan.synced))
             }
@@ -351,10 +344,6 @@ public struct LayoutSync {
         }
     }
 
-    // MARK: Files. Call these with the lock held.
-
-    /// Every saved layout. Throws rather than leaving one out, because a layout
-    /// that is missing here counts as deleted.
     private func layoutFiles() throws -> [String: LayoutFile] {
         let files: [String]
         do {
@@ -390,7 +379,6 @@ public struct LayoutSync {
         try encoder.encode(state).write(to: stateURL, options: .atomic)
     }
 
-    /// An ordinary file's bytes, or nil if there is no file. Never follows a link.
     private static func readFile(_ url: URL, limit: Int) throws -> Data? {
         let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard descriptor >= 0 else {

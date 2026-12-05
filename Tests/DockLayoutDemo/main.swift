@@ -1,7 +1,3 @@
-// Plays the README demo: the app's own menu and switching code, with made-up
-// layouts and an in-memory Dock drawn in a window. Nothing here reads or
-// changes the real Dock. It films its own windows and can't see any others.
-// Run by scripts/record-demo.sh, on CI only.
 import AppKit
 import DockLayoutCore
 import ScreenCaptureKit
@@ -61,7 +57,6 @@ caption.textColor = .white
 caption.frame = NSRect(x: 24, y: size.height - 41, width: 500, height: 18)
 root.addSubview(caption)
 
-/// The saved layout that matches the in-memory Dock, as the app works it out.
 let active = NSTextField(labelWithString: "")
 active.font = .systemFont(ofSize: 40, weight: .semibold)
 active.textColor = .white
@@ -128,8 +123,6 @@ func draw(_ layout: Layout) {
 dock.changed = draw
 draw(full)
 
-/// Films this process's windows, menus included. `currentProcess` offers nothing
-/// else, which is why it needs no screen recording permission.
 @MainActor final class Recorder: NSObject, SCRecordingOutputDelegate, SCStreamDelegate {
     private var stream: SCStream?
 
@@ -194,7 +187,6 @@ func expectActive(_ name: String) -> () -> Void {
     }
 }
 
-// Full → Focus → Undo, in about 20 seconds.
 let steps: [(TimeInterval, () -> Void)] = [
     (2.5, open), (1.4, down), (0.7, down), (1.0, enter), (0.8, expectActive("Focus")),
     (2.4, open), (1.2, down), (0.4, down), (0.4, down), (0.4, down), (0.4, down), (1.1, enter), (0.8, expectActive("Full")),
@@ -205,7 +197,7 @@ window.makeKeyAndOrderFront(nil)
 NSApp.activate(ignoringOtherApps: true)
 Task { @MainActor in
     do {
-        try await Task.sleep(for: .seconds(4)) // app icons load in the background
+        try await Task.sleep(for: .seconds(4))
         try await recorder.start(CommandLine.arguments[1])
     } catch {
         print("error: can't film the demo: \(error)")

@@ -16,7 +16,6 @@ func color(_ hex: UInt32, alpha: CGFloat = 1) -> NSColor {
     )
 }
 
-/// Two Dock shelves on a blue tile: a faded saved layout above the live one.
 func render(pixels: Int) -> Data {
     let rep = NSBitmapImageRep(
         bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels,

@@ -9,7 +9,6 @@ final class NamePrompt: NSObject, NSTextFieldDelegate {
     let field = NSTextField(frame: NSRect(x: 0, y: 38, width: 280, height: 24))
     let note = NSTextField(wrappingLabelWithString: "")
     private let problem: (String) -> String?
-    /// The name being changed. Leaving it as it is isn't an error, just nothing to do.
     private let current: String?
 
     init(
@@ -116,7 +115,6 @@ final class PreviewAlert: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         table.delegate = self
         table.setAccessibilityLabel(L10n.text("preview.accessibility", name))
 
-        // Long layouts scroll; short ones get a list no taller than they need.
         let height = min(CGFloat(rows.count) * Self.rowHeight + 2, 290)
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: Self.width, height: height))
         scroll.contentView = OpensAtTopClipView()
@@ -136,8 +134,6 @@ final class PreviewAlert: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         // The table only holds its data source weakly.
         _ = withExtendedLifetime(self) { alert.runModal() }
     }
-
-    // MARK: Table
 
     func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
 
@@ -203,8 +199,6 @@ final class PreviewAlert: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         return cell
     }
 
-    /// Only an app's own icon is read from disk. Asking for a folder's icon can
-    /// make macOS ask for permission to open Downloads or Documents.
     private static func icon(for item: LayoutPreview.Item) -> NSImage? {
         func symbol(_ name: String, _ description: String) -> NSImage? {
             NSImage(systemSymbolName: name, accessibilityDescription: description)
@@ -234,8 +228,6 @@ final class PreviewAlert: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     }
 }
 
-/// Giving a list focus can make macOS 27 reveal all of it at once, which puts a
-/// long one at its middle. Ignore that one jump, from the top to the exact middle.
 private final class OpensAtTopClipView: NSClipView {
     override func scroll(to newOrigin: NSPoint) {
         let middle = (documentRect.height - bounds.height) / 2
@@ -244,8 +236,6 @@ private final class OpensAtTopClipView: NSClipView {
     }
 }
 
-/// An alert ties Escape to a button called Cancel. A preview has nothing to
-/// cancel, so let Escape press its one button.
 private final class EscapeClosesView: NSView {
     weak var button: NSButton?
 

@@ -105,8 +105,6 @@ public struct LayoutStore {
     public var layoutsDirectory: URL { baseDirectory.appendingPathComponent("layouts", isDirectory: true) }
     public var backupsDirectory: URL { baseDirectory.appendingPathComponent("backups", isDirectory: true) }
 
-    // MARK: Names
-
     /// Letters, digits, `.`, `_`, `-`; starts with a letter or digit; 1–64 characters.
     public static func isValidName(_ name: String) -> Bool {
         let scalars = Array(name.unicodeScalars)
@@ -124,8 +122,6 @@ public struct LayoutStore {
     public static func validate(_ name: String) throws {
         guard isValidName(name) else { throw DockLayoutError.invalidName(name) }
     }
-
-    // MARK: Layouts
 
     public func url(for name: String) -> URL {
         layoutsDirectory.appendingPathComponent("\(name).plist")
@@ -220,9 +216,7 @@ public struct LayoutStore {
         }
     }
 
-    /// Adds a file under a name nothing has yet.
     private func add(_ data: Data, as newName: String) throws {
-        // Written in full under a hidden name first, so a half-written copy is never listed.
         let staged = layoutsDirectory.appendingPathComponent(".\(newName).\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: staged) }
         try data.write(to: staged, options: .withoutOverwriting)
@@ -232,7 +226,6 @@ public struct LayoutStore {
     func rename(_ name: String, to newName: String) throws {
         try Self.validate(name)
         guard exists(name) else { throw DockLayoutError.notFound(name) }
-        // On most Macs "work" also finds a layout saved as "Work".
         let source = savedSpelling(of: name)
         if let problem = problem(withNewName: newName, renaming: source) { throw problem }
         try updateGroups({ metadata in
@@ -248,7 +241,6 @@ public struct LayoutStore {
         return saved.contains(name) ? name : saved.first { $0.lowercased() == name.lowercased() } ?? name
     }
 
-    /// Moves a file to `newName`, failing rather than replacing whatever is there.
     private func move(_ file: URL, to newName: String) throws {
         let target = url(for: newName)
         if renamex_np(file.path, target.path, UInt32(RENAME_EXCL)) == 0 { return }
@@ -256,8 +248,6 @@ public struct LayoutStore {
         guard code == EEXIST || code == ENOTSUP || code == EINVAL else {
             throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
         }
-        // The target "exists" when it is this same file under another case, and
-        // some volumes, network ones among them, can't rename exclusively.
         let occupant = Self.fileID(target)
         let onlyCase = file.lastPathComponent.lowercased() == target.lastPathComponent.lowercased()
             && occupant == Self.fileID(file)
@@ -281,14 +271,11 @@ public struct LayoutStore {
         }
     }
 
-    // MARK: Backups
-
     /// Writes `layout` as a timestamped backup and prunes all but the newest ten.
     /// `kept` is never pruned, so a backup being restored survives a failed switch.
     @discardableResult
     public func backup(_ layout: Layout, at date: Date = Date(), keeping kept: Backup? = nil) throws -> URL {
         let stamp = Self.stampFormatter().string(from: date)
-        // Number after the highest one in use: pruning may have freed the lower ones.
         let used = plistFiles(in: backupsDirectory).map(Self.parseStem).filter { $0.stamp == stamp }.map(\.suffix)
         let name = used.max().map { "\(stamp)-\($0 + 1)" } ?? stamp
         let target = backupsDirectory.appendingPathComponent("\(name).plist")
@@ -318,10 +305,6 @@ public struct LayoutStore {
             .map(\.backup)
     }
 
-    /// File names hold local time, which repeats when clocks go back and shifts
-    /// when travelling, so the modification date decides. If it is further from
-    /// the name than time zones can explain, the file was copied or touched
-    /// later, and the name is the better witness.
     private static func date(of url: URL, named: Date?) -> Date {
         let modified = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
         guard let named else { return modified ?? .distantPast }
@@ -329,7 +312,6 @@ public struct LayoutStore {
         return modified
     }
 
-    /// Splits "20261202-140322-3" into its stamp and number; the first backup in a second is 0.
     private static func parseStem(_ url: URL) -> (stamp: String, suffix: Int) {
         let stem = url.deletingPathExtension().lastPathComponent
         let parts = stem.split(separator: "-")
@@ -347,8 +329,6 @@ public struct LayoutStore {
     public func readBackup(_ url: URL) throws -> Layout {
         try readPlist(url)
     }
-
-    // MARK: Plist I/O
 
     private func plistFiles(in directory: URL) -> [URL] {
         let contents = (try? FileManager.default.contentsOfDirectory(

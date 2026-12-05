@@ -41,8 +41,6 @@ for locale in en ja; do
 done
 
 if [[ "$mode" == --distribution ]]; then
-  # Check the Apple-issued Developer ID Application requirement, then the runtime flag
-  # on both slices of both Mach-O files. Gatekeeper also checks current trust and policy.
   scripts_dir="${0:A:h}"
   "$scripts_dir/check-developer-id.sh" "$dmg"
   for binary in "$app" "$app/Contents/Helpers/docklayout"; do

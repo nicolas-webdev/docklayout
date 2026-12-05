@@ -1,17 +1,10 @@
-// Checks for DockLayoutCore, run with `swift run DockLayoutChecks`.
-//
-// A plain executable rather than XCTest or Swift Testing: XCTest only ships
-// with full Xcode, and the Command Line Tools' build system can't load the
-// Swift Testing macros. This runs anywhere Swift does.
 import DockLayoutCore
 import Foundation
 
-/// Stands in for the real Dock: holds a layout in memory and counts applies.
 final class FakeDock: DockBackend {
     var layout: Layout
     var applied = 0
     var restarts = 0
-    /// When set, apply takes this long, to expose overlapping switches.
     var applyDelay: TimeInterval = 0
     var applyError: DockLayoutError?
     private(set) var mostAtOnce = 0
@@ -34,7 +27,6 @@ final class FakeDock: DockBackend {
     }
 
     func readLayout() throws -> Layout {
-        // The real Dock domain has many more keys; only the layout keys may be kept.
         layout.merging(["tilesize": 48, "autohide": true]) { current, _ in current }
     }
 
@@ -61,7 +53,6 @@ final class FakeDock: DockBackend {
     }
 }
 
-/// A fresh temporary folder and Dock for each check.
 struct Fixture {
     let dock = FakeDock(apps: ["Safari", "spacer", "Mail"], others: ["Downloads"])
     let directory: URL
@@ -96,8 +87,6 @@ func check(_ name: String, _ body: @escaping (Fixture) throws -> Void) {
     checks.append((name, body))
 }
 
-// MARK: Checks
-
 check("name validation") { _ in
     for good in ["Work", "a", "home-2", "x.y_z", String(repeating: "a", count: 64)] {
         expect(LayoutStore.isValidName(good), good)
@@ -124,7 +113,7 @@ check("save stores only layout keys and lists sorted") { f in
 check("save rejects a case-insensitive clash") { f in
     try f.layouts.save("Work")
     expect(throws: DockLayoutError.nameTaken(existing: "Work")) { try f.layouts.save("work") }
-    try f.layouts.save("Work") // overwriting the same name is allowed
+    try f.layouts.save("Work")
 }
 
 check("active name tracks the Dock") { f in
@@ -166,7 +155,6 @@ check("loading the layout the Dock already has changes nothing") { f in
     expect(f.dock.applied == 0, "the Dock was restarted")
     expect(f.layouts.store.backups().isEmpty, "a backup was written")
 
-    // Same tiles in another order is a different Dock.
     f.dock.set(apps: ["Mail", "spacer", "Safari"], others: ["Downloads"])
     expect(try f.layouts.load("Work") == .switched)
     expect(f.dock.applied == 1)
@@ -251,7 +239,6 @@ check("backups within one second sort in order") { f in
     let now = Date()
     let first = try f.layouts.store.backup(FakeDock.layout(apps: ["One"]), at: now)
     let second = try f.layouts.store.backup(FakeDock.layout(apps: ["Two"]), at: now)
-    // Compare names: on macOS the temp folder is reached through the /var → /private/var symlink.
     expect(f.layouts.store.backups().map(\.lastPathComponent) == [first.lastPathComponent, second.lastPathComponent])
 }
 
@@ -267,7 +254,6 @@ check("a burst of backups in one second keeps the newest ten, in order") { f in
     }
 }
 
-// File names carry local time, which repeats when clocks go back and jumps when travelling.
 check("backups stay in order when local time goes backwards") { f in
     let original = NSTimeZone.default
     defer { NSTimeZone.default = original }
@@ -317,8 +303,6 @@ check("restart-dock goes through the backend") { f in
     expect(f.dock.restarts == 1)
 }
 
-// Two DockLayouts on one folder stand in for the app and the terminal command:
-// each takes the lock through its own file descriptor, as separate processes do.
 check("switches from two callers never overlap") { f in
     let names = ["One", "Two", "Three", "Four"]
     for name in names {
@@ -348,9 +332,6 @@ check("switches from two callers never overlap") { f in
     expect(f.dock.mostAtOnce == 1, "\(f.dock.mostAtOnce) switches ran at once")
 }
 
-// MARK: Managing saved layouts
-
-/// A layout file as the 0.2 Python tool left it: XML, with a key this version doesn't know.
 func writeOldLayout(_ name: String, in store: LayoutStore, apps: [String] = ["Finder", "spacer"]) throws -> Data {
     let old = FakeDock.layout(apps: apps, others: ["Downloads"]).merging(["version": 1]) { current, _ in current }
     let data = try PropertyListSerialization.data(fromPropertyList: old, format: .xml, options: 0)
@@ -391,7 +372,6 @@ check("duplicate and rename never overwrite a layout, whatever the case") { f in
 
 check("a file the list doesn't show is not overwritten either") { f in
     try f.layouts.save("Full")
-    // Not a regular file, so it isn't a layout, but the name is in use on disk.
     try FileManager.default.createDirectory(at: f.layouts.store.url(for: "Odd"), withIntermediateDirectories: true)
     expect(throws: DockLayoutError.nameTaken(existing: "Odd")) { try f.layouts.duplicate("Full", as: "Odd") }
     expect(throws: DockLayoutError.nameTaken(existing: "Odd")) { try f.layouts.rename("Full", to: "Odd") }
@@ -474,7 +454,6 @@ check("managing layouts waits for a switch in progress") { f in
 }
 
 extension DockLayouts {
-    /// A switch that always applies: to `name`, or back if the Dock already has it.
     func undoOrLoad(_ name: String) throws {
         if try load(name) == .alreadyCurrent { try undo() }
     }
@@ -492,7 +471,6 @@ check("preview lists apps and folders in Dock order, with spacers labelled") { f
             tile("file-tile", ["file-label": "Gone", "file-data": file(URL(fileURLWithPath: "/nowhere/Gone.app"))]),
             tile("small-spacer-tile", [:]),
             tile("flex-spacer-tile", ["file-label": " "]),
-            // No label: the file's name stands in. A plain path, as older tools wrote it.
             tile("file-tile", ["file-data": ["_CFURLString": here.path, "_CFURLStringType": 0]]),
             tile("file-tile", ["file-label": "No path"]),
             tile("mystery-tile", [:]),
@@ -537,7 +515,6 @@ check("preview changes nothing, even for the layout on the Dock") { f in
     expect(try FileManager.default.subpathsOfDirectory(atPath: f.directory.path).sorted() == before)
 }
 
-// `scripts/check-sync.sh` checks the rest of syncing, through the docklayout command.
 check("a gh that hangs, floods or misbehaves is stopped") { f in
     let tool = f.directory.appendingPathComponent("gh")
     try FileManager.default.createDirectory(at: f.directory, withIntermediateDirectories: true)
@@ -555,17 +532,13 @@ check("a gh that hangs, floods or misbehaves is stopped") { f in
     expect(throws: SyncError.unreachable) { _ = try send("exit 1") }
     expect(throws: SyncError.notSignedIn) { _ = try send("exit 4") }
     expect(throws: SyncError.unexpectedAnswer) { _ = try send("echo hello") }
-    // A complete status line, but gh failed while printing the rest.
     expect(throws: SyncError.unexpectedAnswer) { _ = try send(#"printf 'HTTP/2.0 200 OK\nA: b\r\n\r\n{'; exit 1"#) }
-    // gh quits without reading a body larger than a pipe holds.
     let refused = try send(#"printf 'HTTP/2.0 403 Forbidden\nA: b\r\n\r\n{}'; exit 1"#, body: Data(count: 1 << 20))
     expect(refused.status == 403 && refused.body == Data("{}".utf8))
     expect(throws: SyncError.noGitHubCLI) {
         _ = try GitHubCLI(environment: ["PATH": "relative:/var/empty"]).send("GET", "x", body: nil)
     }
 }
-
-// MARK: Run
 
 var failed = 0
 for (name, body) in checks {

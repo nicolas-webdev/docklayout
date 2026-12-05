@@ -25,8 +25,6 @@ struct LayoutFile: Equatable {
     }
 }
 
-/// Hashes a plist by content. Gives up on one that is too deep or too large,
-/// which a small file can be by referring to the same object many times.
 private struct PlistHash {
     private var hash = SHA256()
     private var budget = 16 << 20

@@ -1,8 +1,3 @@
-// Runs the built docklayout command against a stand-in for GitHub (gh.js).
-// `scripts/check-sync.sh` builds the command and runs this.
-//
-// Every Mac here is a scratch folder, every layout is made up, and the only
-// `gh` on the PATH is the stand-in, so no sign-in or network is ever used.
 "use strict";
 
 const assert = require("node:assert/strict");
@@ -151,7 +146,6 @@ test("two Macs exchange layouts, byte for byte", (t) => {
   assert.equal(world.uploads, 0, "setup uploads nothing");
   assert.match(a.ok("sync"), /Uploaded: Text, Work\n/);
 
-  // A Mac where docklayout never ran has none of its folders.
   const b = world.mac("b");
   fs.rmSync(b.base, { recursive: true });
   b.setUp();
@@ -193,7 +187,6 @@ test("uploads layouts and nothing else", (t) => {
   assert.deepEqual(Object.keys(sent[0]).sort(), ["content", "message"]);
   assert.equal(sent[0].message, "Update Dock layouts");
   assert.deepEqual(world.remote(), { Work: plist("Work") });
-  // After the first lookup by name, requests name the repository by its id.
   assert.deepEqual(world.requests.filter(({ path }) => !path.startsWith("repositories/41")).map(({ path }) => path), ["repos/me/docks"]);
 });
 
@@ -294,7 +287,6 @@ test("deleting or renaming stays on this Mac, and is never undone by a sync", (t
   a.refuses(/Invalid layout name/, ["sync", "get", "../Play"]);
   assert.match(a.ok("sync", "get", "Play"), /Downloaded: Play\n/);
   assert.equal(a.layouts().Play, plist("Play edited on b"));
-  // A new layout under a deleted name whose last version is known is an edit.
   a.write("Work", plist("Work again"));
   assert.match(a.ok("sync"), /Uploaded: Work\n/);
 });
@@ -335,20 +327,17 @@ test("an upload that loses a race overwrites nothing, and the next sync merges",
 test("a change on this Mac during a sync is never lost", (t) => {
   const world = new World(t);
   const [a, b] = world.synced({ Work: plist("Work"), Play: plist("Play") }, "a", "b");
-  // While GitHub is answering, other commands here don't wait: the lock is free.
   a.write("Work", plist("Work 2"));
   world.step({ at: "git/blobs", run: a.command("duplicate", "Play", "Extra") });
   a.fails(/Changed on this Mac during the sync[^]*Extra/, "sync");
   assert.equal(world.stepResult().status, 0, world.stepResult().output);
   assert.equal(world.remote().Work, plist("Work"), "nothing is uploaded from an outdated reading");
 
-  // An edit to a layout that is being uploaded goes up next time, with no false conflict.
   world.step({ at: "PUT", run: `printf '%s' '${plist("Work 3")}' > '${a.file("Work")}'` });
   assert.match(a.ok("sync"), /Uploaded: Extra, Work/);
   assert.equal(world.remote().Work, plist("Work 2"));
   assert.match(a.ok("sync"), /^Uploaded: Work\n$/);
 
-  // An edit to a layout that is being downloaded is kept, and then is a conflict.
   b.write("New", plist("New"));
   world.step({ at: "PUT", run: `printf '%s' '${plist("Work on b")}' > '${b.file("Work")}'` });
   b.fails(/Changed on this Mac during the sync[^]*Work/, "sync");
@@ -357,7 +346,6 @@ test("a change on this Mac during a sync is never lost", (t) => {
   b.write("New", plist("New 2"));
   assert.doesNotMatch(b.refuses(/Work differs/), /New differs/, "an edit after an unfinished sync is no conflict");
 
-  // So is a layout saved here under a name that is being downloaded, and one deleted meanwhile.
   const c = world.mac("c");
   c.setUp();
   world.step({ at: "git/blobs", run: `printf '%s' '${plist("Play on c")}' > '${c.file("play")}'` });
@@ -395,7 +383,6 @@ test("offline, signed out and failing: nothing changes, and the next sync works"
       assert.deepEqual([a.layouts(), world.remote()], [layouts, remote]);
     }
   }
-  // The upload arrives but its answer doesn't.
   world.step({ at: "PUT", answerLost: true });
   a.fails(/Couldn't reach GitHub/, "sync");
   assert.ok(world.remote().OnlyA);
@@ -490,7 +477,6 @@ test("refuses names that aren't exactly one repository, and docklayout's own", (
 });
 
 test("refuses a snapshot it could not have written", (t) => {
-  // A small file that becomes huge when read: each level holds the next one ten times.
   const bomb = `import plistlib,sys
 x={"a":"b"}
 for _ in range(12): x={"k":[x]*10}

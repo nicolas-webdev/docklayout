@@ -20,9 +20,6 @@ WORK="$ROOT/.build/app"
 rm -rf "$APP" "$WORK"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources/completions" "$WORK"
 
-# Build each architecture on its own, copy its binaries aside (newer SwiftPM
-# writes every architecture to the same folder), then merge with lipo. An
-# architecture that can't be linked here is skipped with a warning.
 built=()
 for arch in $ARCHS; do
   if swift build -c release --arch "$arch" --product DockLayoutApp \
@@ -52,7 +49,6 @@ swift scripts/make-icon.swift "$WORK/AppIcon.iconset"
 iconutil -c icns "$WORK/AppIcon.iconset" -o "$APP/Contents/Resources/AppIcon.icns"
 cp completions/zsh/_docklayout "$APP/Contents/Resources/completions/"
 
-# Sign the helper first, then the app around it.
 sign_args=(--force --options runtime --sign "$SIGN_IDENTITY")
 [[ "$SIGN_IDENTITY" != "-" ]] && sign_args+=(--timestamp)
 codesign "${sign_args[@]}" "$APP/Contents/Helpers/docklayout"

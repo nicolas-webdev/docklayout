@@ -1,13 +1,4 @@
 "use strict";
-// Runs the real npm/cli.js and uninstall.sh, as separate processes, against a
-// scratch home and a scratch Applications folder: node --test Tests/installer/installer.test.js
-//
-// Both scripts run from a copy in which "/Applications" is rewritten to the
-// scratch folder. PATH holds only stubs and the few real tools listed below, so
-// nothing can reach this Mac's apps, processes, login items or shell profile.
-//
-// INSTALLER_CLI=<file> and INSTALLER_UNINSTALL=<file> test another version of the scripts.
-// INSTALLER_DMG=<file> also installs a real DMG (into the same scratch folders).
 const assert = require("node:assert/strict");
 const { spawn, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
@@ -92,7 +83,6 @@ function fixture(t) {
   for (const name of ["pkill", "killall", "kill"]) stub(name, "");
   stub("osascript", 'echo "${FIXTURE_RUNNING:-none}"');
   stub("ditto", 'if [ -n "$FIXTURE_DITTO_FAILS" ]; then /bin/mkdir -p "$2/Contents"; exit 1; fi\nexec /usr/bin/ditto "$@"');
-  // The stand-in DMG is a file holding the path of the folder to "mount".
   stub("hdiutil", `case "$1" in
     attach) src="$(/bin/cat "$2")"; while [ "$1" != -mountpoint ]; do shift; done; /usr/bin/ditto "$src" "$2" ;;
     detach) /bin/rm -rf "$2"/* ;;
@@ -100,7 +90,6 @@ function fixture(t) {
 
   const scratchCopy = (source, name) => {
     const text = fs.readFileSync(source, "utf8");
-    // Only whole paths: "${HOME}/Applications" must stay.
     const rewritten = text.replaceAll('"/Applications', `"${f.applications}`);
     assert.notEqual(rewritten, text);
     write(at(name), rewritten);
@@ -246,7 +235,6 @@ test("an install killed mid-swap is recovered by the next one", (t) => {
   f.install("0.3.0");
   f.install("0.4.0", { FIXTURE_RENAME: "kill" });
   assert.equal(exists(f.app), false, "the fixture didn't stop between the two renames");
-  // Even if the retry fails, the old app is back and nothing else is left.
   assert.notEqual(f.install("0.4.0", { FIXTURE_DITTO_FAILS: "1" }).status, 0);
   assert.equal(f.version(), "0.3.0");
   assert.deepEqual(fs.readdirSync(f.applications), ["Dock Layout.app"]);
@@ -352,7 +340,6 @@ function plantForeignFiles(f) {
     outside,
   ];
   for (const file of files) write(file, "mine");
-  // A copy of the app someone parked under our old rollback name is still theirs.
   makeApp(path.join(f.applications, ".Dock Layout.previous", "Contents", "kept.app"), "0.1.0");
   fs.symlinkSync(path.dirname(outside), path.join(f.applications, ".docklayout-install-link"));
   return () => {
@@ -406,7 +393,6 @@ for (const [name, act] of Object.entries(actions)) {
     assert.notEqual(result.status, 0, "it ran at the same time");
     assert.match(result.stderr, /already running/);
     assert.ok(exists(f.link));
-    // The lock goes away with the process that held it.
     assert.equal(act(f).status, 0);
   });
 
@@ -425,7 +411,6 @@ for (const name of ["npx uninstall", "uninstall.sh"]) {
     const f = fixture(t);
     f.install("0.3.0");
     const release = f.release("0.4.0");
-    // The uninstaller is waiting for the app to quit when the install starts.
     write(
       f.at("bin", "osascript"),
       `#!/bin/sh\nif [ ! -e "${f.at("inner")}" ]; then : > "${f.at("inner")}"
@@ -463,7 +448,6 @@ test("an app swapped for another one while the old one quits is kept", (t) => {
     fs.rmSync(f.app, { recursive: true, force: true });
     makeApp(f.app, "0.3.0");
     makeApp(f.at("other.app"), "9.9.9", "com.example.other");
-    // The stub for the quit script does the swapping.
     write(
       f.at("bin", "osascript"),
       `#!/bin/sh\nif [ -d "${f.at("other.app")}" ]; then /bin/rm -rf "${f.app}"; /bin/mv "${f.at("other.app")}" "${f.app}"; fi\necho quit\n`,

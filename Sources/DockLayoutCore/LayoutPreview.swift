@@ -55,7 +55,6 @@ extension LayoutPreview.Item {
             return
         }
 
-        // The Dock follows an app that moved through its bookmark, so do the same.
         let bookmarked = (data["book"] as? Data).flatMap { Self.resolve($0) }
         let location = bookmarked ?? saved
         let kind: Kind
@@ -74,7 +73,6 @@ extension LayoutPreview.Item {
         )
     }
 
-    /// The Dock stores a URL string, or a plain path in older layouts.
     private static func url(_ value: Any?) -> URL? {
         guard let text = (value as? [String: Any])?["_CFURLString"] as? String, !text.isEmpty else { return nil }
         return text.hasPrefix("/") ? URL(fileURLWithPath: text) : URL(string: text)

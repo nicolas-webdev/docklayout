@@ -35,12 +35,9 @@ public struct GitHubCLI: GitHubTransport {
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tool)
-        // The body goes through a pipe, which gh can't rewind, so a redirected
-        // upload is never sent on to wherever the redirect points.
         process.arguments = ["api", "--hostname", "github.com", "--include", "--method", method, path]
             + (body == nil ? [] : ["--input", "-"])
         process.currentDirectoryURL = URL(fileURLWithPath: "/")
-        // These change where gh connects or what it prints.
         let dropped = ["GH_HOST", "GH_REPO", "GH_DEBUG", "DEBUG", "GH_FORCE_TTY", "CLICOLOR_FORCE",
                        "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"]
         process.environment = environment.filter { !dropped.contains($0.key) }
@@ -57,7 +54,6 @@ public struct GitHubCLI: GitHubTransport {
 
         if let body {
             DispatchQueue.global().async {
-                // gh may quit without reading it all.
                 _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
                 try? input.fileHandleForWriting.write(contentsOf: body)
                 try? input.fileHandleForWriting.close()
@@ -94,7 +90,6 @@ public struct GitHubCLI: GitHubTransport {
         var overflowed = false
     }
 
-    /// Reads `gh api --include`: a status line, headers, an empty line, the body.
     private static func parse(_ output: Data, succeeded: Bool) throws -> GitHubResponse {
         guard !output.isEmpty else { throw SyncError.unreachable }
         guard let end = output.range(of: Data("\n\r\n".utf8)) else { throw SyncError.unexpectedAnswer }
@@ -115,7 +110,6 @@ struct SyncRepository: Codable, Equatable {
 /// names it by id, so no rename or redirect can point one at another repository.
 struct SyncRemote {
     private static let sourceRepository = "nicolas-webdev/docklayout"
-    /// What GitHub offers to put in a new repository.
     private static let allowedFiles: Set<String> = [SyncSnapshot.path, "README.md", "LICENSE", ".gitignore"]
 
     let transport: GitHubTransport
@@ -177,7 +171,6 @@ struct SyncRemote {
             let encoding: String
         }
         let base = "repositories/\(repository.id)/git"
-        // The contents API would follow a link inside the repository. The tree shows what is really there.
         let response = try transport.send("GET", "\(base)/trees/HEAD", body: nil)
         if response.status == 409, Self.message(in: response) == "Git Repository is empty." { return nil }
         let tree: Tree = try Self.decode(response)
