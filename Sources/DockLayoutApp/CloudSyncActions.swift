@@ -15,7 +15,6 @@ extension GitHubCLI {
 
 extension AppDelegate {
     func cloudMenu() -> NSMenuItem {
-        // Refresh the local status on every menu opening, including CLI changes.
         submenu(L10n.text("sync.menu")) { menu in
             var repository: String?
             var canDisconnect = false

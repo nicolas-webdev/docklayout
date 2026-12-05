@@ -1,7 +1,4 @@
 #!/bin/zsh
-# Records the README demo to .build/demo/demo.mov. It opens a window and takes
-# the keyboard focus for 20 seconds, so it runs on a CI runner only (macOS 15).
-# The demo films its own windows and nothing else on the screen.
 set -euo pipefail
 
 [[ "${CI:-}" == true ]] || { echo "error: this opens and films a window, so it only runs on CI" >&2; exit 1; }
@@ -16,6 +13,5 @@ swiftc -parse-as-library -emit-library -static -emit-module -module-name DockLay
 swiftc -module-name DockLayoutDemo -I "$WORK" -L "$WORK" -lDockLayoutCore -o "$WORK/demo" \
   Sources/DockLayoutApp/[A-Z]*.swift Tests/DockLayoutDemo/main.swift
 
-# The file is only named demo.mov once the demo says every step worked.
 "$WORK/demo" "$WORK/recording.mov"
 mv "$WORK/recording.mov" "$WORK/demo.mov"

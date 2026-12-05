@@ -22,8 +22,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var updateProgress: String?
     private var statusItem: NSStatusItem?
     private let menu = NSMenu()
-    /// Switching restarts the Dock and waits for it, which can take seconds,
-    /// so it runs here instead of freezing the menu bar.
     private let dockQueue = DispatchQueue(label: "com.nicolaswebdev.docklayout.dock")
     private(set) var busy = false {
         didSet { statusItem?.button?.appearsDisabled = busy }
@@ -61,8 +59,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem = item
     }
 
-    // MARK: Menu
-
     func menuWillOpen(_ menu: NSMenu) {
         menu.removeAllItems()
         if busy {
@@ -73,7 +69,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(.separator())
         }
         let library = layouts.store.groupedLayouts()
-        // Mid-switch the Dock is restarting; no check mark beats a wrong one.
         let active = busy ? [] : layouts.activeNames()
 
         if library.isEmpty {
@@ -95,8 +90,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         restore.isEnabled = undo.isEnabled
         menu.addItem(restore)
 
-        // These change or read saved layouts, never the Dock. A preview only
-        // reads, so it stays available while a switch runs.
         menu.addItem(.separator())
         menu.addItem(layoutMenu(L10n.text("layout.previewMenu"), #selector(previewLayout(_:)), library: library, enabled: true))
         menu.addItem(layoutMenu(L10n.text("layout.duplicateMenu"), #selector(duplicateLayout(_:)), library: library, enabled: !busy))
@@ -188,13 +181,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return item
     }
 
-    // MARK: Actions
-
     @objc private func selectLanguage(_ sender: NSMenuItem) {
         guard let value = sender.representedObject as? String, let language = AppLanguage(rawValue: value) else { return }
         L10n.current.selection = language
         statusItem?.button?.setAccessibilityLabel(L10n.text("status.accessibility"))
-        // AppKit closes the menu after the click and rebuilds it on the next opening.
     }
 
     @objc private func loadLayout(_ sender: NSMenuItem) {
@@ -205,11 +195,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func saveLayout() {
         guard !busy, let typed = askName(NamePrompt(
             L10n.text("layout.saveTitle"), body: L10n.text("layout.saveBody"), button: L10n.text("button.save"),
-            // A name in use is fine here: the next question offers to replace it.
             problem: { NamePrompt.explain(LayoutStore.isValidName($0) ? nil : .invalidName($0)) }
         )) else { return }
-        // "work" and "Work" are the same file on a normal macOS disk, so offer
-        // to replace the existing layout under its own spelling.
         var name = typed
         if let existing = layouts.store.existingName(matching: typed) {
             guard confirm(

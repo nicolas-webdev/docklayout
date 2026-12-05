@@ -1,7 +1,3 @@
-// Draws the app icon into an .iconset folder. scripts/build-app.sh runs this,
-// then turns the folder into AppIcon.icns with iconutil.
-//
-//   swift scripts/make-icon.swift build/AppIcon.iconset
 import AppKit
 
 let output = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
@@ -16,7 +12,6 @@ func color(_ hex: UInt32, alpha: CGFloat = 1) -> NSColor {
     )
 }
 
-/// Two Dock shelves on a blue tile: a faded saved layout above the live one.
 func render(pixels: Int) -> Data {
     let rep = NSBitmapImageRep(
         bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels,

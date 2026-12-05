@@ -231,7 +231,6 @@ enum Migration {
 
         CommandLineTool.followThisCopy()
 
-        // Start at Login was on by default before; keep that for upgrades and fresh installs.
         if firstLaunch || hadLegacyAgent, !LoginItem.isEnabled {
             try? LoginItem.setEnabled(true)
         }

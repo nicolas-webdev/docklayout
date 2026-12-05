@@ -40,8 +40,6 @@ extension LayoutStore {
     private var groupsURL: URL { baseDirectory.appendingPathComponent("groups.json") }
 
     func groupMetadata() -> GroupMetadata {
-        // A damaged sidecar falls back to a flat library. Never block on a pipe
-        // or read through a symlink when opening the menu.
         let fd = open(groupsURL.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard fd >= 0 else { return GroupMetadata() }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)

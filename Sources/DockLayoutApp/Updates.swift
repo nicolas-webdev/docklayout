@@ -100,7 +100,6 @@ struct UpdateClient {
         let file = directory.appendingPathComponent(asset.url.lastPathComponent)
         do {
             try bytes.write(to: file, options: .withoutOverwriting)
-            // Preserve macOS's normal handling of a file downloaded from the web.
             try (file as NSURL).setResourceValue([
                 kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload as String,
                 kLSQuarantineAgentNameKey as String: "RubberDock",

@@ -1,5 +1,3 @@
-// Stands in for `gh api` against GitHub.com, for sync.test.js only. It keeps
-// repositories in a JSON file and prints what gh 2.92 prints with --include.
 "use strict";
 
 const crypto = require("crypto");
@@ -32,7 +30,6 @@ if (`${api} ${hostFlag} ${host} ${include} ${methodFlag}` !== "api --hostname gi
 const body = method === "PUT" ? fs.readFileSync(0, "utf8") : "";
 fs.appendFileSync(`${root}/requests.jsonl`, JSON.stringify({ method, path, body }) + "\n");
 
-// A step a test asked for: something that happens, or goes wrong, at this request.
 let github = load();
 const index = github.steps.findIndex((step) => `${method} ${path}`.includes(step.at));
 const step = index < 0 ? {} : github.steps.splice(index, 1)[0];
@@ -51,7 +48,6 @@ if (step.status) respond(step.status, { message: "Something else" });
 
 const byName = (name) => {
   const id = Object.keys(github.repos).find((id) => github.repos[id].full_name.toLowerCase() === name.toLowerCase());
-  // GitHub redirects an old name, and gh follows without saying so.
   return id || github.redirects[name];
 };
 const [, kind, rest1] = path.match(/^(repos|repositories)\/(.+)$/) || respond(404, { message: "Not Found" });

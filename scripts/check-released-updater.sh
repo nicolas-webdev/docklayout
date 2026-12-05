@@ -1,5 +1,4 @@
 #!/bin/zsh
-# Compile the exact updater released in v0.5.0 and feed it the next release's metadata.
 set -euo pipefail
 (( $# == 1 )) || { echo "Usage: scripts/check-released-updater.sh <disk-image>" >&2; exit 2; }
 dmg="${1:A}"

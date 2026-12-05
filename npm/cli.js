@@ -1,13 +1,6 @@
 #!/usr/bin/env node
 "use strict";
 
-// npx github:nicolas-webdev/docklayout              install (or update) the app
-// npx github:nicolas-webdev/docklayout uninstall    remove it
-// npx github:nicolas-webdev/docklayout <command>    run the docklayout command
-//
-// Installs the same native app as the DMG on the releases page, downloaded
-// from the latest GitHub release.
-
 const { spawn, spawnSync } = require("child_process");
 const crypto = require("crypto");
 const fs = require("fs");
@@ -24,7 +17,6 @@ const appDirs = ["/Applications", path.join(home, "Applications")];
 const appPaths = appDirs.flatMap((dir) => appNames.map((name) => path.join(dir, name)));
 const binLink = path.join(home, ".local", "bin", "docklayout");
 const completion = path.join(home, ".config", "docklayout", "zsh", "_docklayout");
-// Where the npx install put its files before 0.3.
 const legacySupport = path.join(home, "Library", "Application Support", "docklayout");
 
 /** Undoes temporary state (a mounted DMG, staging folders), newest first. */
@@ -92,8 +84,6 @@ function checkMac() {
   }
 }
 
-// MARK: Download
-
 async function latestDmg() {
   const response = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
     headers: { Accept: "application/vnd.github+json", "User-Agent": "docklayout-installer" },
@@ -122,8 +112,6 @@ async function download(release, file) {
   fs.writeFileSync(file, data);
 }
 
-// MARK: Replace the app
-
 function destination(existing) {
   if (existing) {
     return path.dirname(existing);
@@ -136,15 +124,6 @@ function destination(existing) {
   }
 }
 
-// Each run keeps its temporary copies next to the app, in a folder of its own:
-//   new.app       the download, until it is in place
-//   previous.app  the old app, until the new one is in place
-//   discard.app   a copy being deleted
-//   owner         proves this installer made the folder
-//   original and destination record the allowed app names for recovery
-//   candidate     inode of the staged app, unchanged by a same-volume rename
-// Only these are ever deleted, and only beside a valid owner file, so a folder
-// that merely has a similar name is never touched. uninstall.sh does the same.
 const workPrefix = ".rubberdock-install-";
 const oldWorkPrefix = ".docklayout-install-";
 const ownerText = `${bundleId} temporary files\n`;
@@ -167,7 +146,6 @@ function isOurWork(work) {
 function discard(app, work) {
   const condemned = path.join(work, "discard.app");
   fs.rmSync(condemned, { recursive: true, force: true });
-  // Renamed first, so a delete that is cut off can be finished by the next run.
   fs.renameSync(app, condemned);
   fs.rmSync(condemned, { recursive: true, force: true });
 }
@@ -265,7 +243,6 @@ async function lock() {
   if (answer !== "locked") {
     throw new Error(`Couldn't lock ${file}. Nothing was changed.`);
   }
-  // First in, last out: everything else is cleaned up while still locked.
   cleanups.unshift(() => holder.stdin.end());
 }
 
@@ -286,8 +263,6 @@ function validate(app, version) {
   }
 }
 
-// Asks the copy running from this exact bundle to quit, the same way its Quit
-// menu item does, and waits. Prints none, quit, or running.
 const quitScript = `
 ObjC.import("AppKit");
 function run([id, bundle]) {
@@ -363,8 +338,6 @@ function replace(work, app, original) {
   }
 }
 
-// MARK: Terminal command
-
 function linkTarget(link) {
   const stat = lstat(link);
   return stat && stat.isSymbolicLink() ? path.resolve(path.dirname(link), fs.readlinkSync(link)) : undefined;
@@ -419,8 +392,6 @@ function attempt(what, step) {
   }
 }
 
-// MARK: Commands
-
 async function install() {
   checkMac();
   await lock();
@@ -439,7 +410,6 @@ async function install() {
   console.log(`Downloading RubberDock ${release.version}…`);
   await download(release, dmg);
 
-  // Staged next to the destination, so the swap is a rename on one disk.
   fs.mkdirSync(dir, { recursive: true });
   const work = makeWork(dir);
   cleanups.push(() => settle(work));
@@ -456,8 +426,6 @@ async function install() {
     throw new Error("The downloaded disk image must contain exactly one RubberDock or legacy Dock Layout app.");
   }
   const [payload] = payloads;
-  // A new bootstrap also works against the published legacy release, without
-  // renaming a RubberDock installation back to its old name.
   const app = path.join(dir, original && path.basename(original) === appName ? appName : payload);
   const source = path.join(mount, payload);
   if (!isOurApp(source)) {
@@ -470,8 +438,6 @@ async function install() {
 
   attempt("link the docklayout command", () => linkCommand(app, original));
   attempt("copy the tab completion", () => copyCompletion(app));
-  // On first launch the app turns on Start at Login and cleans up the
-  // pre-0.3 npx install (its login agent and Python script).
   attempt("open the app, so open it yourself", () => run("open", [app]));
 
   console.log(`RubberDock ${release.version} is installed in ${dir}. Look for the dock icon in the menu bar.`);
@@ -497,7 +463,6 @@ function removeIfEmpty(dir) {
   try {
     fs.rmdirSync(dir);
   } catch {
-    // Missing, or something else lives there.
   }
 }
 
@@ -534,7 +499,6 @@ async function uninstall() {
   }
   removeIfEmpty(path.dirname(completion));
 
-  // Left behind by the pre-0.3 npx install.
   spawnSync("launchctl", ["bootout", `gui/${process.getuid()}/${bundleId}`], { stdio: "ignore" });
   fs.rmSync(path.join(home, "Library", "LaunchAgents", `${bundleId}.plist`), { force: true });
   if (ownsApp(path.join(legacySupport, "DockLayout.app"))) {

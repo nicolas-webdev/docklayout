@@ -1,5 +1,4 @@
 "use strict";
-// Loaded into the installer under test: GitHub and injected rename failures.
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
@@ -14,8 +13,6 @@ global.fetch = async (url) => {
   return { ok: true, arrayBuffer: async () => dmg };
 };
 
-// On the first rename that puts an app in place: "fail" throws, "kill" dies, and
-// "pause" waits for the test to create a file, then goes on ("pause-fail" then throws).
 const mode = process.env.FIXTURE_RENAME;
 if (mode) {
   const rename = fs.renameSync;
@@ -40,7 +37,6 @@ if (mode) {
   };
 }
 
-// Dies at the first delete in the Applications folder.
 if (process.env.FIXTURE_RM_KILLS) {
   const rm = fs.rmSync;
   fs.rmSync = (file, options) => {

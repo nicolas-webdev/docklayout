@@ -18,7 +18,6 @@ public struct SystemDock: DockBackend {
     public init() {}
 
     public func readLayout() throws -> Layout {
-        // Drop any cached values so we see what the Dock has right now.
         CFPreferencesAppSynchronize(Self.domain)
         var layout: Layout = [:]
         for key in layoutKeys {
@@ -65,13 +64,11 @@ public struct SystemDock: DockBackend {
             if let pid = dockPID() {
                 kill(pid, SIGTERM)
             }
-            // Let the old Dock exit, so the check below doesn't see it still running.
             Thread.sleep(forTimeInterval: 1)
         }
         if waitUntilRunning(seconds: 5) {
             return
         }
-        // Still down: ask launchd to start it, without killing anything.
         run("/bin/launchctl", ["kickstart", agent])
         guard waitUntilRunning(seconds: 5) else { throw DockLayoutError.dockNotRunning }
     }
@@ -92,7 +89,6 @@ public struct SystemDock: DockBackend {
         let deadline = Date().addingTimeInterval(seconds)
         repeat {
             if isRunning {
-                // Give the new Dock a moment to finish starting before anything else touches it.
                 Thread.sleep(forTimeInterval: 0.5)
                 return true
             }
@@ -176,13 +172,11 @@ public struct DockLayouts {
     @discardableResult
     public func restore(_ backup: Backup) throws -> SwitchResult {
         try withDockLock {
-            // Another process may have pruned it since the list was shown.
             guard FileManager.default.fileExists(atPath: backup.url.path) else { throw DockLayoutError.backupGone }
             return try switchDock(to: try store.readBackup(backup.url), keeping: backup)
         }
     }
 
-    /// Call with the Dock lock held.
     private func switchDock(to layout: Layout, keeping kept: Backup? = nil) throws -> SwitchResult {
         let live = try liveLayout()
         if layoutsEqual(layout, live) {
@@ -211,11 +205,6 @@ public struct DockLayouts {
             try dock.restart()
         }
     }
-
-    // MARK: Managing saved layouts
-
-    // These change files, never the Dock. They take the same lock as a switch,
-    // so a layout can't be renamed or removed while another process reads it.
 
     public func delete(_ name: String) throws {
         try withDockLock { try store.delete(name) }
