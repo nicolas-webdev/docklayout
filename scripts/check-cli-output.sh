@@ -1,6 +1,6 @@
 #!/bin/zsh
-# Prints the docklayout CLI's output for commands that never touch the live Dock,
-# run on fixture layouts in a scratch folder. Compare two builds with diff.
+# Runs docklayout commands that never touch the live Dock on fixture layouts in a
+# scratch folder, and diffs the output against Tests/cli-output.golden.
 #
 #   scripts/check-cli-output.sh [command]
 set -uo pipefail
@@ -32,6 +32,9 @@ step() {
   echo "exit ${pipestatus[1]}"
 }
 
+golden="$PWD/Tests/cli-output.golden"
+exec 3>&1 >"$scratch/actual"
+
 step --version
 step help
 step
@@ -53,3 +56,6 @@ step list
 step raycast
 ls "$scratch/raycast"
 step nonsense
+
+exec >&3
+diff -u "$golden" "$scratch/actual" && echo "CLI output matches the golden."
