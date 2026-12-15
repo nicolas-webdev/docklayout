@@ -1,5 +1,6 @@
 import DockLayoutCore
 import Foundation
+import os
 
 final class FakeDock: DockBackend {
     var layout: Layout
@@ -311,23 +312,19 @@ check("switches from two callers never overlap") { f in
     f.dock.applyDelay = 0.2
     let other = DockLayouts(store: LayoutStore(baseDirectory: f.directory), dock: f.dock)
     let group = DispatchGroup()
-    final class Errors: @unchecked Sendable {
-        private let lock = NSLock()
-        private(set) var all: [Error] = []
-        func add(_ error: Error) { lock.lock(); all.append(error); lock.unlock() }
-    }
-    let errors = Errors()
+    let errors = OSAllocatedUnfairLock(initialState: [Error]())
     for (caller, name) in zip([f.layouts, other, f.layouts, other], names) {
         DispatchQueue.global().async(group: group) {
             do {
                 _ = try caller.load(name)
             } catch {
-                errors.add(error)
+                errors.withLock { $0.append(error) }
             }
         }
     }
     group.wait()
-    expect(errors.all.isEmpty, "\(errors.all)")
+    let failures = errors.withLock { $0 }
+    expect(failures.isEmpty, "\(failures)")
     expect(f.dock.applied == 4)
     expect(f.dock.mostAtOnce == 1, "\(f.dock.mostAtOnce) switches ran at once")
 }

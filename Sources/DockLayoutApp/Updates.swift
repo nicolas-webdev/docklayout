@@ -1,6 +1,7 @@
 import CoreServices
 import CryptoKit
 import Foundation
+import os
 
 struct ReleaseVersion: Comparable, CustomStringConvertible {
     private let numbers: [Int]
@@ -115,14 +116,19 @@ struct UpdateClient {
 
 /// One credential-free public HTTPS request. Delegate callbacks run on the
 /// session's serial delegate queue, and the byte limit also applies to responses
-/// that omit Content-Length.
-final class UpdateRequest: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+/// that omit Content-Length. The mutable state sits behind a lock, so the
+/// delegate is Sendable whichever queue calls it.
+final class UpdateRequest: NSObject, URLSessionDataDelegate, Sendable {
+    private struct State: Sendable {
+        var redirects = 0
+        var body = Data()
+        var problem: UpdateError?
+    }
+
     private let limit: Int
     private let allowCDN: Bool
     private let completion: CheckedContinuation<Data, Error>
-    private var redirects = 0
-    private var body = Data()
-    private var problem: UpdateError?
+    private let state = OSAllocatedUnfairLock(initialState: State())
 
     private init(limit: Int, allowCDN: Bool, completion: CheckedContinuation<Data, Error>) {
         self.limit = limit
@@ -155,41 +161,50 @@ final class UpdateRequest: NSObject, URLSessionDataDelegate, @unchecked Sendable
 
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        guard allowCDN, redirects < 3, let url = request.url, Self.isReleaseCDN(url) else {
-            problem = .unsafeRedirect
-            completionHandler(nil)
-            return
+        let allowed = state.withLock { state in
+            guard allowCDN, state.redirects < 3, let url = request.url, Self.isReleaseCDN(url) else {
+                state.problem = .unsafeRedirect
+                return false
+            }
+            state.redirects += 1
+            return true
         }
-        redirects += 1
-        completionHandler(request)
+        completionHandler(allowed ? request : nil)
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
                     completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
-        if problem == nil {
-            if let http = response as? HTTPURLResponse, http.statusCode != 200 {
-                problem = .http(http.statusCode)
-            } else if !(response is HTTPURLResponse) {
-                problem = .invalidRelease
-            } else if response.expectedContentLength > Int64(limit) {
-                problem = .size
+        let problem = state.withLock { state in
+            if state.problem == nil {
+                if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+                    state.problem = .http(http.statusCode)
+                } else if !(response is HTTPURLResponse) {
+                    state.problem = .invalidRelease
+                } else if response.expectedContentLength > Int64(limit) {
+                    state.problem = .size
+                }
             }
+            return state.problem
         }
         completionHandler(problem == nil ? .allow : .cancel)
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        guard problem == nil else { return }
-        guard data.count <= limit - body.count else {
-            problem = .size
-            dataTask.cancel()
-            return
+        let tooLarge = state.withLock { state in
+            guard state.problem == nil else { return false }
+            guard data.count <= limit - state.body.count else {
+                state.problem = .size
+                return true
+            }
+            state.body.append(data)
+            return false
         }
-        body.append(data)
+        if tooLarge { dataTask.cancel() }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         session.finishTasksAndInvalidate()
+        let (problem, body) = state.withLock { ($0.problem, $0.body) }
         if let failure = problem ?? error {
             completion.resume(throwing: failure)
         } else {
