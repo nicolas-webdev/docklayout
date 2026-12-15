@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import os
 
 public struct GitHubResponse {
     public let status: Int
@@ -59,33 +60,35 @@ public struct GitHubCLI: GitHubTransport {
                 try? input.fileHandleForWriting.close()
             }
         }
-        let received = Received()
+        let received = OSAllocatedUnfairLock(initialState: Received())
         let read = DispatchSemaphore(value: 0)
         DispatchQueue.global().async {
             while let chunk = try? output.fileHandleForReading.read(upToCount: 1 << 16), !chunk.isEmpty {
-                received.data.append(chunk)
-                if received.data.count > Self.maxOutput {
-                    received.overflowed = true
-                    break
+                let overflowed = received.withLock { received in
+                    received.data.append(chunk)
+                    received.overflowed = received.data.count > Self.maxOutput
+                    return received.overflowed
                 }
+                if overflowed { break }
             }
             read.signal()
         }
 
         let deadline = DispatchTime.now() + timeout
         let finished = read.wait(timeout: deadline) == .success
-        guard finished, !received.overflowed, exited.wait(timeout: deadline) == .success else {
+        let result = received.withLock { $0 }
+        guard finished, !result.overflowed, exited.wait(timeout: deadline) == .success else {
             process.terminate()
             if exited.wait(timeout: .now() + 2) == .timedOut, process.isRunning {
                 kill(process.processIdentifier, SIGKILL)
             }
-            throw finished && received.overflowed ? SyncError.unexpectedAnswer : SyncError.timedOut
+            throw finished && result.overflowed ? SyncError.unexpectedAnswer : SyncError.timedOut
         }
         if process.terminationStatus == 4 { throw SyncError.notSignedIn }
-        return try Self.parse(received.data, succeeded: process.terminationStatus == 0)
+        return try Self.parse(result.data, succeeded: process.terminationStatus == 0)
     }
 
-    private final class Received: @unchecked Sendable {
+    private struct Received: Sendable {
         var data = Data()
         var overflowed = false
     }
