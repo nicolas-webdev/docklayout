@@ -93,16 +93,3 @@ jobs:
         with:
           name: RubberDock-development
           path: dist/*.dmg
-
-  # Temporary: records docs/demo.gif's source for this pull request. Removed before merge.
-  demo:
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-      - run: scripts/record-demo.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: demo
-          path: .build/demo/*.mov
-          if-no-files-found: warn
