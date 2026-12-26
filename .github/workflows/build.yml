@@ -87,7 +87,11 @@ jobs:
           grep -F 'code failed to satisfy specified code requirement' "$RUNNER_TEMP/developer-id.log"
           scripts/check-released-updater.sh "$dmg"
           git show e09890df80826bf01cc6da6c016ac8d0d62f464f:npm/cli.js > "$RUNNER_TEMP/docklayout-v050.js"
-          INSTALLER_V050_CLI="$RUNNER_TEMP/docklayout-v050.js" INSTALLER_DMG="$PWD/$dmg" npm test
+          # The image people upgrade from, as published.
+          old="$RUNNER_TEMP/DockLayout-0.5.0.dmg"
+          curl -fsSL --retry 3 -o "$old" https://github.com/nicolas-webdev/docklayout/releases/download/v0.5.0/DockLayout-0.5.0.dmg
+          echo "980eea2cfa56c3994d0eb8678889e0bb57b752153b6ea843218f65e1b48ebe7b  $old" | shasum -a 256 -c
+          INSTALLER_V050_CLI="$RUNNER_TEMP/docklayout-v050.js" INSTALLER_V050_DMG="$old" INSTALLER_DMG="$PWD/$dmg" npm test
 
       - uses: actions/upload-artifact@v4
         with:
