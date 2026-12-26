@@ -37,6 +37,12 @@ The app is now named **RubberDock**. It keeps the same bundle identifier, layout
 **Look**
 - The app icon is now the RubberDock duck on cobalt.
 
+**Signing**
+- The app is ad-hoc signed and the disk image is not notarized, as in v0.5.0. macOS blocks the first open of a downloaded copy. Open **System Settings → Privacy & Security** and click **Open Anyway**.
+
+**Not tested by hand**
+- VoiceOver announcements, pasting into name fields, the login item approval, and the prefilled GitHub issue page.
+
 ## 0.5.0
 
 - In the menu bar, choose **Language → System Default**, **English**, or **日本語**. Dock Layout remembers your choice and applies it immediately to menus and newly opened dialogs. CLI commands and saved layout and group names stay the same.
