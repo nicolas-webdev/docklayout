@@ -54,6 +54,11 @@ struct UpdateClient {
     static let latestURL = URL(string: "https://api.github.com/repos/\(repository)/releases/latest")!
     static let maxDMG = 64 << 20
 
+    /// Built from the validated version, never from an address in the response.
+    static func releaseNotes(for version: ReleaseVersion) -> URL {
+        URL(string: "https://github.com/\(repository)/releases/tag/v\(version)")!
+    }
+
     typealias Fetch = (URL, Int, Bool) async throws -> Data
     var fetch: Fetch = { try await UpdateRequest.get($0, limit: $1, allowCDN: $2) }
 

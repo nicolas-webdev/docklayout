@@ -15,6 +15,12 @@ public struct GitHubResponse {
 /// Sends one request to the GitHub.com REST API.
 public protocol GitHubTransport {
     func send(_ method: String, _ path: String, body: Data?) throws -> GitHubResponse
+    /// Whether requests can be sent at all. Says nothing about the sign-in.
+    var isAvailable: Bool { get }
+}
+
+extension GitHubTransport {
+    public var isAvailable: Bool { true }
 }
 
 /// Sends requests through the user's own `gh`, which keeps the sign-in to
@@ -29,9 +35,14 @@ public struct GitHubCLI: GitHubTransport {
         self.timeout = timeout
     }
 
-    public func send(_ method: String, _ path: String, body: Data?) throws -> GitHubResponse {
-        let tool = (environment["PATH"] ?? "").split(separator: ":").filter { $0.hasPrefix("/") }
+    public var isAvailable: Bool { tool != nil }
+
+    private var tool: String? {
+        (environment["PATH"] ?? "").split(separator: ":").filter { $0.hasPrefix("/") }
             .map { "\($0)/gh" }.first(where: FileManager.default.isExecutableFile)
+    }
+
+    public func send(_ method: String, _ path: String, body: Data?) throws -> GitHubResponse {
         guard let tool else { throw SyncError.noGitHubCLI }
 
         let process = Process()

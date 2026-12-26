@@ -4,53 +4,71 @@ exit 0
 $ docklayout help
 docklayout 0.5.0
 
-Usage:
+Switch:
   docklayout                 Pick a layout and switch to it
-  docklayout save <name>     Snapshot the current Dock
   docklayout load <name>     Switch to a saved layout
-  docklayout list            List saved layouts
+  docklayout undo            Restore the Dock from before the last switch
   docklayout active          Print each layout that matches the Dock right now
+
+Manage layouts:
+  docklayout save <name>     Snapshot the current Dock
+  docklayout list            List saved layouts
   docklayout show [name]     Print a layout, or the live Dock
   docklayout duplicate <name> <new-name>
                              Copy a saved layout
   docklayout rename <name> <new-name>
                              Rename a saved layout
-  docklayout delete <name>   Delete a saved layout
-  docklayout undo            Restore the Dock from before the last switch
-  docklayout restart-dock    Start the Dock again if it isn't showing
+  docklayout delete <name>   Move a saved layout to the Trash
 
+Sync:
+  docklayout sync            Exchange layouts with your private GitHub repository
   docklayout sync setup <owner>/<repository>
-                             Choose a private GitHub repository to keep layouts in
-  docklayout sync            Exchange layouts with that repository
+                             Choose the repository to keep layouts in
+  docklayout sync status     Print the repository and the last sync
   docklayout sync get <name> Sync, and bring back a layout deleted on this Mac
   docklayout sync off        Forget the repository
 
+Other:
+  docklayout raycast         Write Raycast scripts for the saved layouts
+  docklayout restart-dock    Start the Dock again if it isn't showing
+  docklayout help            Print this help
+
+For one command, run: docklayout <command> --help
 Layouts are stored in ~/.config/docklayout/layouts.
 exit 0
 $ docklayout 
 docklayout 0.5.0
 
-Usage:
+Switch:
   docklayout                 Pick a layout and switch to it
-  docklayout save <name>     Snapshot the current Dock
   docklayout load <name>     Switch to a saved layout
-  docklayout list            List saved layouts
+  docklayout undo            Restore the Dock from before the last switch
   docklayout active          Print each layout that matches the Dock right now
+
+Manage layouts:
+  docklayout save <name>     Snapshot the current Dock
+  docklayout list            List saved layouts
   docklayout show [name]     Print a layout, or the live Dock
   docklayout duplicate <name> <new-name>
                              Copy a saved layout
   docklayout rename <name> <new-name>
                              Rename a saved layout
-  docklayout delete <name>   Delete a saved layout
-  docklayout undo            Restore the Dock from before the last switch
-  docklayout restart-dock    Start the Dock again if it isn't showing
+  docklayout delete <name>   Move a saved layout to the Trash
 
+Sync:
+  docklayout sync            Exchange layouts with your private GitHub repository
   docklayout sync setup <owner>/<repository>
-                             Choose a private GitHub repository to keep layouts in
-  docklayout sync            Exchange layouts with that repository
+                             Choose the repository to keep layouts in
+  docklayout sync status     Print the repository and the last sync
   docklayout sync get <name> Sync, and bring back a layout deleted on this Mac
   docklayout sync off        Forget the repository
 
+Other:
+  docklayout raycast         Write Raycast scripts for the saved layouts
+  docklayout restart-dock    Start the Dock again if it isn't showing
+  docklayout help            Print this help
+
+For one command, run: docklayout <command> --help
 Layouts are stored in ~/.config/docklayout/layouts.
 
 exit 1
@@ -148,7 +166,7 @@ $ docklayout delete Work3
 Deleted Dock layout: Work3
 exit 0
 $ docklayout delete Work3
-No saved layout "Work3".
+No saved layout "Work3". Did you mean Work?
 exit 1
 $ docklayout list
 Home
@@ -161,29 +179,44 @@ dock-home.sh
 dock-work.sh
 set-dock-layout.sh
 $ docklayout nonsense
-docklayout 0.5.0
+Unknown command: nonsense.
+Run docklayout help for all commands.
+exit 1
+$ docklayout laod Work
+Unknown command: laod. Did you mean load?
+Run docklayout help for all commands.
+exit 1
+$ docklayout sync stauts
+Unknown command: sync stauts. Did you mean sync status?
+Run docklayout help for all commands.
+exit 1
+$ docklayout sync status
+Sync isn't set up. To use a private GitHub repository: docklayout sync setup <owner>/<repository>
+exit 1
+$ docklayout save
+Usage: docklayout save <name>
+Run docklayout help for all commands.
+exit 1
+$ docklayout duplicate Work
+Usage: docklayout duplicate <name> <new-name>
+Run docklayout help for all commands.
+exit 1
+$ docklayout save --help
+Usage: docklayout save <name>
 
+Snapshot the current Dock
+exit 0
+$ docklayout sync --help
 Usage:
-  docklayout                 Pick a layout and switch to it
-  docklayout save <name>     Snapshot the current Dock
-  docklayout load <name>     Switch to a saved layout
-  docklayout list            List saved layouts
-  docklayout active          Print each layout that matches the Dock right now
-  docklayout show [name]     Print a layout, or the live Dock
-  docklayout duplicate <name> <new-name>
-                             Copy a saved layout
-  docklayout rename <name> <new-name>
-                             Rename a saved layout
-  docklayout delete <name>   Delete a saved layout
-  docklayout undo            Restore the Dock from before the last switch
-  docklayout restart-dock    Start the Dock again if it isn't showing
-
+  docklayout sync            Exchange layouts with your private GitHub repository
   docklayout sync setup <owner>/<repository>
-                             Choose a private GitHub repository to keep layouts in
-  docklayout sync            Exchange layouts with that repository
+                             Choose the repository to keep layouts in
+  docklayout sync status     Print the repository and the last sync
   docklayout sync get <name> Sync, and bring back a layout deleted on this Mac
   docklayout sync off        Forget the repository
+exit 0
+$ docklayout sync get --help
+Usage: docklayout sync get <name>
 
-Layouts are stored in ~/.config/docklayout/layouts.
-
-exit 1
+Sync, and bring back a layout deleted on this Mac
+exit 0

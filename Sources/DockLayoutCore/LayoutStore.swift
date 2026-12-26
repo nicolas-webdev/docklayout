@@ -80,6 +80,12 @@ public struct Backup: Equatable {
     }
 }
 
+public enum SaveResult: Equatable {
+    case saved
+    /// A layout with that name held something else. The old version was discarded.
+    case replaced
+}
+
 /// Reads and writes layout files under `~/.config/docklayout`
 /// (or `$DOCKLAYOUT_DIR`). The on-disk format is a binary plist per layout,
 /// the same format the original Python tool wrote, so old layouts load as-is.
@@ -87,18 +93,27 @@ public struct LayoutStore {
     public static let backupsKept = 10
 
     public let baseDirectory: URL
+    /// Takes away a deleted or replaced layout. The real one uses the Trash.
+    private let discard: (URL) throws -> Void
 
-    public init(baseDirectory: URL) {
+    public init(
+        baseDirectory: URL,
+        discard: @escaping (URL) throws -> Void = { try FileManager.default.removeItem(at: $0) }
+    ) {
         self.baseDirectory = baseDirectory
+        self.discard = discard
     }
 
-    public init(environment: [String: String] = ProcessInfo.processInfo.environment) {
+    public init(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        discard: @escaping (URL) throws -> Void = { try FileManager.default.removeItem(at: $0) }
+    ) {
         if let override = environment["DOCKLAYOUT_DIR"], !override.isEmpty {
             let path = (override as NSString).expandingTildeInPath
-            self.init(baseDirectory: URL(fileURLWithPath: path, isDirectory: true))
+            self.init(baseDirectory: URL(fileURLWithPath: path, isDirectory: true), discard: discard)
         } else {
             self.init(baseDirectory: FileManager.default.homeDirectoryForCurrentUser
-                .appendingPathComponent(".config/docklayout", isDirectory: true))
+                .appendingPathComponent(".config/docklayout", isDirectory: true), discard: discard)
         }
     }
 
@@ -150,17 +165,37 @@ public struct LayoutStore {
         return try readPlist(url(for: name))
     }
 
-    public func write(_ layout: Layout, as name: String) throws {
+    @discardableResult
+    public func write(_ layout: Layout, as name: String) throws -> SaveResult {
         try Self.validate(name)
         if let clash = existingName(matching: name), clash != name {
             throw DockLayoutError.nameTaken(existing: clash)
         }
-        if exists(name) {
-            try writePlist(layout, to: url(for: name))
-        } else {
+        guard exists(name) else {
             try updateGroups({ $0.assignments[name] = nil }) {
                 try writePlist(layout, to: url(for: name))
             }
+            return .saved
+        }
+        let isChanged = (try? readPlist(url(for: name))).map { !layoutsEqual($0, layout) } ?? true
+        if isChanged {
+            try discardCopy(of: name)
+        }
+        try writePlist(layout, to: url(for: name))
+        return isChanged ? .replaced : .saved
+    }
+
+    /// Discards a copy, so the layout itself stays in place if that fails. The
+    /// copy is made outside the layouts folder, where a sync would trip over it.
+    private func discardCopy(of name: String) throws {
+        let stamp = Self.stampFormatter().string(from: Date())
+        let copy = baseDirectory.appendingPathComponent("\(name) (replaced \(stamp)).plist")
+        try Data(contentsOf: url(for: name)).write(to: copy, options: .atomic)
+        do {
+            try discard(copy)
+        } catch {
+            try? FileManager.default.removeItem(at: copy)
+            throw error
         }
     }
 
@@ -169,7 +204,7 @@ public struct LayoutStore {
         guard exists(name) else { throw DockLayoutError.notFound(name) }
         let source = savedSpelling(of: name)
         try updateGroups({ $0.assignments[source] = nil }) {
-            try FileManager.default.removeItem(at: url(for: source))
+            try discard(url(for: source))
         }
     }
 

@@ -214,6 +214,24 @@ test("setup says what is uploaded, and asks before contacting GitHub", (t) => {
   assert.deepEqual(Object.keys(a.layouts()), ["Work"]);
 });
 
+test("status says what is set up and when it last synced, without contacting GitHub", (t) => {
+  const world = new World(t);
+  const a = world.mac("a", { Work: plist("Work") });
+  a.fails(/Sync isn't set up/, "sync", "status");
+  a.setUp();
+  assert.equal(a.ok("sync", "status"), "Repository: me/docks\nNot synced yet on this Mac.\n");
+  world.step({ at: "PUT", offline: true });
+  a.fails(/Couldn't reach GitHub/, "sync");
+  assert.match(a.ok("sync", "status"), /Not synced yet/);
+  a.ok("sync");
+  const requests = world.requests.length;
+  assert.match(a.ok("sync", "status"), /^Repository: me\/docks\nLast synced: .*\d.*\n$/);
+  assert.equal(world.requests.length, requests);
+  a.ok("sync", "off");
+  a.setUp();
+  assert.match(a.ok("sync", "status"), /Not synced yet/);
+});
+
 test("the same layout edited on both Macs stops the sync, and the advice keeps both", (t) => {
   const world = new World(t);
   const [a, b] = world.synced({ Work: plist("Work") }, "a", "b");

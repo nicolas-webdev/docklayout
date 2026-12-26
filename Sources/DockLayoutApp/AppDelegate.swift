@@ -4,15 +4,28 @@ import DockLayoutCore
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let layouts: DockLayouts
     /// Replaced by scripts/check-app.sh, which has no one to click a dialog.
-    var chooseBackup = Dialogs.chooseBackup
+    var chooseBackup: ([Backup], @escaping (Backup) -> BackupSummary) -> Backup? = {
+        Dialogs.chooseBackup($0, describe: $1)
+    }
     var inform = Dialogs.inform
     var confirm = Dialogs.confirm
+    var confirmDestructive: (String, String, String) -> Bool = Dialogs.confirmDestructive
+    var choose: (_ title: String, _ body: String, _ buttons: [String]) -> Int? = Dialogs.choose
     var askName: (NamePrompt) -> String? = { $0.run() }
-    var showPreview: (PreviewAlert) -> Void = { $0.run() }
-    var chooseGroup = Dialogs.chooseGroup
+    /// True to switch to the previewed layout.
+    var showPreview: (PreviewAlert) -> Bool = { $0.run() }
     var openUpdate: (URL) -> Bool = { NSWorkspace.shared.open($0) }
+    var openURL: (URL) -> Void = { _ = NSWorkspace.shared.open($0) }
+    var copyText: (String) -> Void = { text in
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+    var terminate: () -> Void = { NSApp.terminate(nil) }
     var dockIsRunning = { SystemDock.isRunning }
     var loginIsEnabled = { LoginItem.isEnabled }
+    var loginNeedsApproval: () -> Bool = { LoginItem.needsApproval }
+    var isTemporaryLocation: () -> Bool = { Migration.isTemporaryLocation() }
+    var defaults: UserDefaults = .standard
     let cloudSync: LayoutSync
     let updater: UpdateClient
     let installedVersion: String
@@ -20,9 +33,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var syncProgress: String?
     var syncStatus: String?
     var updateProgress: String?
+    let layoutRows = LayoutRowCache()
+    /// The last thing `signal` said.
+    private(set) var lastSignal: String?
+    private var signalReset: DispatchWorkItem?
     private var statusItem: NSStatusItem?
     private let menu = NSMenu()
     private let dockQueue = DispatchQueue(label: "com.nicolaswebdev.docklayout.dock")
+    /// The string key of the line at the top of the menu while busy.
+    private var progress = "app.working"
     private(set) var busy = false {
         didSet { statusItem?.button?.appearsDisabled = busy }
     }
@@ -47,82 +66,97 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSApp.terminate(nil)
             return
         }
-        Migration.run()
+        MainMenu.install()
+        let firstLaunch = Migration.run()
 
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = StatusIcon.make()
-        item.button?.setAccessibilityLabel(L10n.text("status.accessibility"))
         menu.delegate = self
         // We set isEnabled ourselves; NSMenu would otherwise re-enable every item.
         menu.autoenablesItems = false
         item.menu = menu
         statusItem = item
+        refreshStatusItem()
+        layoutRows.warm(layouts)
+
+        DispatchQueue.main.async {
+            if self.isTemporaryLocation() {
+                self.warnTemporaryLocation()
+            } else if firstLaunch, self.layouts.names().isEmpty {
+                self.showWelcome()
+            }
+        }
+    }
+
+    /// Opening the app again is how people look for it, so show where it is.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if NSApp.modalWindow == nil {
+            DispatchQueue.main.async { self.statusItem?.button?.performClick(nil) }
+        }
+        return false
+    }
+
+    func refreshStatusItem() {
+        statusItem?.button?.setAccessibilityLabel(L10n.text("status.accessibility"))
+        statusItem?.button?.toolTip = "RubberDock"
     }
 
     func menuWillOpen(_ menu: NSMenu) {
         menu.removeAllItems()
-        if busy {
-            menu.addItem(disabledItem(L10n.text("dock.switching")))
-            menu.addItem(.separator())
-        } else if !dockIsRunning() {
-            menu.addItem(menuItem(L10n.text("dock.restartMenu"), #selector(restartDock)))
-            menu.addItem(.separator())
-        }
+        addNotices(to: menu)
+
         let library = layouts.store.groupedLayouts()
         let active = busy ? [] : layouts.activeNames()
-
+        // Another tool may have switched the Dock, so an exact match beats what we remember.
+        let remembered = busy || !active.isEmpty ? nil : lastLayout.flatMap { library.names.contains($0) ? $0 : nil }
         if library.isEmpty {
             menu.addItem(disabledItem(L10n.text("layout.empty")))
-        } else if library.groups.isEmpty {
-            addLayoutItems(to: menu, library: library, action: #selector(loadLayout(_:)), enabled: !busy, active: active)
         } else {
-            menu.addItem(layoutMenu(L10n.text("layout.menu"), #selector(loadLayout(_:)), library: library, enabled: !busy, active: active))
+            addSwitchRows(to: menu, library: library, active: active, remembered: remembered)
+            menu.addItem(.separator())
         }
+        addDockItems(to: menu, library: library, remembered: remembered)
 
         menu.addItem(.separator())
-        let save = menuItem(L10n.text("layout.saveMenu"), #selector(saveLayout))
+        menu.addItem(manageMenu(library))
+        menu.addItem(cloudMenu())
+        menu.addItem(.separator())
+        menu.addItem(settingsMenu())
+        menu.addItem(helpMenu())
+        menu.addItem(menuItem(L10n.text("app.quit"), #selector(quit), key: "q"))
+    }
+
+    /// What needs attention first. Usually nothing.
+    private func addNotices(to menu: NSMenu) {
+        if isTemporaryLocation() {
+            menu.addItem(menuItem(L10n.text("app.moveMenu"), #selector(moveToApplications)))
+        }
+        if busy {
+            menu.addItem(disabledItem(L10n.text(progress)))
+        } else if !dockIsRunning() {
+            menu.addItem(menuItem(L10n.text("dock.restartMenu"), #selector(restartDock)))
+        }
+        if !menu.items.isEmpty { menu.addItem(.separator()) }
+    }
+
+    private func addDockItems(to menu: NSMenu, library: GroupedLayouts, remembered: String?) {
+        if let remembered {
+            let update = menuItem(L10n.text("layout.updateMenu", remembered), #selector(updateLayout(_:)))
+            update.representedObject = remembered
+            menu.addItem(update)
+        }
+        let save = menuItem(L10n.text("layout.saveMenu"), #selector(saveLayout), key: "s")
         save.isEnabled = !busy
         menu.addItem(save)
-        let undo = menuItem(L10n.text("backup.undoMenu"), #selector(undoSwitch))
-        undo.isEnabled = !busy && !layouts.backups().isEmpty
+
+        let hasBackups = !layouts.backups().isEmpty
+        if library.isEmpty, !hasBackups { return }
+        let undo = menuItem(L10n.text("backup.undoMenu"), #selector(undoSwitch), key: "z")
+        undo.isEnabled = !busy && hasBackups
         menu.addItem(undo)
         let restore = menuItem(L10n.text("backup.restoreMenu"), #selector(restoreBackup))
         restore.isEnabled = undo.isEnabled
         menu.addItem(restore)
-
-        menu.addItem(.separator())
-        menu.addItem(layoutMenu(L10n.text("layout.previewMenu"), #selector(previewLayout(_:)), library: library, enabled: true))
-        menu.addItem(layoutMenu(L10n.text("layout.duplicateMenu"), #selector(duplicateLayout(_:)), library: library, enabled: !busy))
-        menu.addItem(layoutMenu(L10n.text("layout.renameMenu"), #selector(renameLayout(_:)), library: library, enabled: !busy))
-        menu.addItem(layoutMenu(L10n.text("layout.deleteMenu"), #selector(deleteLayout(_:)), library: library, enabled: !busy))
-        menu.addItem(groupsMenu(library))
-
-        menu.addItem(.separator())
-        menu.addItem(cloudMenu())
-        if let updateProgress {
-            menu.addItem(disabledItem(L10n.text(updateProgress)))
-        } else {
-            menu.addItem(menuItem(L10n.text("update.checkMenu"), #selector(checkForUpdates)))
-        }
-        menu.addItem(.separator())
-        menu.addItem(menuItem(L10n.text("layout.openFolder"), #selector(openLayoutsFolder)))
-        let cli = menuItem(L10n.text("cli.installMenu"), #selector(installCommandLineTool))
-        cli.state = CommandLineTool.isInstalled ? .on : .off
-        menu.addItem(cli)
-        let login = menuItem(L10n.text("login.menu"), #selector(toggleLogin))
-        login.state = loginIsEnabled() ? .on : .off
-        menu.addItem(login)
-        menu.addItem(submenu(L10n.text("language.menu")) { languages in
-            for language in AppLanguage.allCases {
-                let item = menuItem(language.title, #selector(selectLanguage(_:)))
-                item.representedObject = language.rawValue
-                item.state = L10n.current.selection == language ? .on : .off
-                languages.addItem(item)
-            }
-        })
-
-        menu.addItem(.separator())
-        menu.addItem(menuItem(L10n.text("app.quit"), #selector(quit), key: "q"))
     }
 
     func menuItem(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
@@ -141,30 +175,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return parent
     }
 
-    func layoutMenu(_ title: String, _ action: Selector, library: GroupedLayouts, enabled: Bool,
-                    active: [String] = []) -> NSMenuItem {
-        submenu(title, enabled: enabled && !library.isEmpty) {
-            addLayoutItems(to: $0, library: library, action: action, enabled: enabled, active: active)
-        }
-    }
-
-    private func addLayoutItems(to menu: NSMenu, library: GroupedLayouts, action: Selector, enabled: Bool,
-                                active: [String]) {
-        for group in library.groups where !group.layouts.isEmpty {
-            menu.addItem(submenu(group.name, enabled: enabled) {
-                addItems(to: $0, names: group.layouts, action: action, enabled: enabled, active: active)
-            })
-        }
-        guard !library.ungrouped.isEmpty else { return }
-        if !library.groups.isEmpty || library.ungrouped.count > 8 {
-            menu.addItem(submenu(L10n.text("group.ungrouped"), enabled: enabled) {
-                addItems(to: $0, names: library.ungrouped, action: action, enabled: enabled, active: active)
-            })
-        } else {
-            addItems(to: menu, names: library.ungrouped, action: action, enabled: enabled, active: active)
-        }
-    }
-
     func addItems(to menu: NSMenu, names: [String], action: Selector, enabled: Bool, active: [String] = []) {
         for name in names {
             let item = menuItem(name, action)
@@ -181,135 +191,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return item
     }
 
-    @objc private func selectLanguage(_ sender: NSMenuItem) {
-        guard let value = sender.representedObject as? String, let language = AppLanguage(rawValue: value) else { return }
-        L10n.current.selection = language
-        statusItem?.button?.setAccessibilityLabel(L10n.text("status.accessibility"))
-    }
-
-    @objc private func loadLayout(_ sender: NSMenuItem) {
-        guard let name = sender.representedObject as? String else { return }
-        inBackground(L10n.text("dock.switchError", name), unchanged: L10n.text("dock.alreadyLayout", name)) { try $0.load(name) }
-    }
-
-    @objc private func saveLayout() {
-        guard !busy, let typed = askName(NamePrompt(
-            L10n.text("layout.saveTitle"), body: L10n.text("layout.saveBody"), button: L10n.text("button.save"),
-            problem: { NamePrompt.explain(LayoutStore.isValidName($0) ? nil : .invalidName($0)) }
-        )) else { return }
-        var name = typed
-        if let existing = layouts.store.existingName(matching: typed) {
-            guard confirm(
-                L10n.text("layout.replaceTitle", existing), L10n.text("layout.replaceBody", existing), L10n.text("button.replace")
-            ) else { return }
-            name = existing
-        }
-        inBackground(L10n.text("layout.saveError", name)) {
-            try $0.save(name)
-            return .switched
-        }
-    }
-
-    @objc private func restartDock() {
-        inBackground(L10n.text("dock.restartError")) {
-            try $0.restartDock()
-            return .switched
-        }
-    }
-
-    @objc private func undoSwitch() {
-        inBackground(L10n.text("backup.undoError")) {
-            try $0.undo()
-            return .switched
-        }
-    }
-
-    @objc private func restoreBackup() {
-        guard !busy, let backup = chooseBackup(layouts.backups()) else { return }
-        inBackground(L10n.text("backup.restoreError"), unchanged: L10n.text("backup.already")) {
-            try $0.restore(backup)
-        }
-    }
-
-    @objc private func previewLayout(_ sender: NSMenuItem) {
-        guard let name = sender.representedObject as? String else { return }
-        do {
-            showPreview(PreviewAlert(name: name, preview: try layouts.preview(name, fallbackLabel: L10n.previewLabel)))
-        } catch {
-            inform(L10n.text("preview.error", name), L10n.describe(error))
-        }
-    }
-
-    @objc private func duplicateLayout(_ sender: NSMenuItem) {
-        guard !busy, let name = sender.representedObject as? String else { return }
-        let store = layouts.store
-        guard let copy = askName(NamePrompt(
-            L10n.text("layout.duplicateTitle", name), body: L10n.text("layout.duplicateBody"), button: L10n.text("button.duplicate"),
-            suggestion: store.suggestedCopyName(of: name),
-            problem: { NamePrompt.explain(store.problem(withNewName: $0)) }
-        )) else { return }
-        inBackground(L10n.text("layout.duplicateError", name)) {
-            try $0.duplicate(name, as: copy)
-            return .switched
-        }
-    }
-
-    @objc private func renameLayout(_ sender: NSMenuItem) {
-        guard !busy, let name = sender.representedObject as? String else { return }
-        let store = layouts.store
-        guard let newName = askName(NamePrompt(
-            L10n.text("layout.renameTitle", name), body: L10n.text("layout.renameBody"), button: L10n.text("button.rename"),
-            suggestion: name, current: name,
-            problem: { NamePrompt.explain(store.problem(withNewName: $0, renaming: name)) }
-        )) else { return }
-        inBackground(L10n.text("layout.renameError", name)) {
-            try $0.rename(name, to: newName)
-            return .switched
-        }
-    }
-
-    @objc private func deleteLayout(_ sender: NSMenuItem) {
-        guard !busy, let name = sender.representedObject as? String,
-              confirm(L10n.text("layout.deleteTitle", name), L10n.text("layout.deleteBody", name), L10n.text("button.delete"))
-        else { return }
-        inBackground(L10n.text("layout.deleteError", name)) {
-            try $0.delete(name)
-            return .switched
-        }
-    }
-
-    @objc private func openLayoutsFolder() {
-        let folder = layouts.store.layoutsDirectory
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        NSWorkspace.shared.open(folder)
-    }
-
-    @objc private func installCommandLineTool() {
-        do {
-            let link = try CommandLineTool.install()
-            inform(L10n.text("cli.installed"), L10n.text("cli.installedBody", link.path))
-        } catch {
-            inform(L10n.text("cli.installError"), L10n.describe(error))
-        }
-    }
-
-    @objc private func toggleLogin() {
-        attempt(L10n.text("login.error")) { try LoginItem.setEnabled(!LoginItem.isEnabled) }
-    }
-
     @objc private func quit() {
-        NSApp.terminate(nil)
+        terminate()
     }
 
     /// Runs a change that takes the Dock lock off the main thread, one at a time, and reports
-    /// any error back on the main thread. `unchanged` is shown when the Dock
-    /// already had the requested layout, since nothing visible happens then.
+    /// back on the main thread: an alert for an error, a short signal for success.
+    /// `progress` is the string key the menu shows meanwhile. `unchanged` is an alert for
+    /// when the Dock already had the requested layout, since nothing visible happens then.
+    /// `finished` runs after any success, before `done` is shown.
     func inBackground(
         _ title: @autoclosure @escaping () -> String,
         unchanged: @autoclosure @escaping () -> String? = nil,
+        progress: String = "app.working",
+        done: @autoclosure @escaping () -> String? = nil,
+        finished: @escaping (SwitchResult) -> Void = { _ in },
         _ work: @escaping (DockLayouts) throws -> SwitchResult
     ) {
         guard !busy else { return }
+        self.progress = progress
         busy = true
         let layouts = self.layouts
         dockQueue.async {
@@ -317,20 +217,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             DispatchQueue.main.async {
                 self.busy = false
                 switch result {
-                case .failure(let error): self.inform(title(), L10n.describe(error))
-                case .success(.alreadyCurrent): self.inform(unchanged() ?? title(), L10n.text("app.unchanged"))
-                case .success(.switched): break
+                case .failure(let error):
+                    self.inform(title(), L10n.describe(error))
+                case .success(let outcome):
+                    finished(outcome)
+                    if outcome == .alreadyCurrent, let unchanged = unchanged() {
+                        self.inform(unchanged, L10n.text("app.unchanged"))
+                    } else if let done = done() {
+                        self.signal(done)
+                    }
                 }
             }
         }
     }
 
-    private func attempt(_ title: String, _ body: () throws -> Void) {
-        do {
-            try body()
-        } catch {
-            inform(title, L10n.describe(error))
+    /// Says that something worked without asking for a click: a checkmark in the
+    /// menu bar for a moment, and an announcement for VoiceOver.
+    func signal(_ text: String) {
+        lastSignal = text
+        signalReset?.cancel()
+        let reset = DispatchWorkItem { [weak self] in
+            self?.statusItem?.button?.image = StatusIcon.make()
         }
+        signalReset = reset
+        statusItem?.button?.image = NSImage(systemSymbolName: "checkmark", accessibilityDescription: text)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: reset)
+        NSAccessibility.post(element: NSApplication.shared, notification: .announcementRequested, userInfo: [
+            .announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue,
+        ])
     }
 
     private func printDebugMenu() {

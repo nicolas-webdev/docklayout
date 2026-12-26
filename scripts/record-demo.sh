@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Records the README demo to .build/demo/demo.mov. It opens a window and takes
-# the keyboard focus for 20 seconds, so it runs on a CI runner only (macOS 15).
+# the keyboard focus for about 25 seconds, so it runs on a CI runner only (macOS 15).
 # The demo films its own windows and nothing else on the screen.
 set -euo pipefail
 

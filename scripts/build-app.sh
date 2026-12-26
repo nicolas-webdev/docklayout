@@ -45,7 +45,7 @@ cp Resources/Info.plist "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$APP/Contents/Info.plist"
 
-swift scripts/make-icon.swift "$WORK/AppIcon.iconset"
+swift scripts/make-icon.swift "$WORK/AppIcon.iconset" docs/brand
 iconutil -c icns "$WORK/AppIcon.iconset" -o "$APP/Contents/Resources/AppIcon.icns"
 cp completions/zsh/_docklayout "$APP/Contents/Resources/completions/"
 

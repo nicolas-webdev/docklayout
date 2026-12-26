@@ -1,5 +1,42 @@
 # Changelog
 
+## Unreleased
+
+The app is now named **RubberDock**. It keeps the same bundle identifier, layouts, backups, and sync settings. See [Upgrading from Dock Layout](README.md#upgrade).
+
+**Menu**
+- Layouts are listed directly in the menu, with their first four app icons and a note when an item can't be found. Grouped layouts sit under their group's name, and lists of more than 20 fold into submenus.
+- ⌘1 to ⌘9 choose a layout while the menu is open, ⌘S saves, and ⌘Z undoes the last switch.
+- **Update … with Current Dock…** saves your changes to the layout you used last, after showing what is added and removed.
+- **Manage Layouts** holds preview, rename, duplicate, move to group, and delete for each layout. **Settings** and **Help** hold the rest.
+- **Preview…** can switch to the layout. **Restore Previous Dock…** shows what each earlier Dock holds.
+- A check mark in the menu bar confirms a save or a switch.
+
+**First launch and help**
+- A welcome message says where the app is. Opening RubberDock again opens its menu.
+- If you run the app from the disk image, it asks you to move it to Applications first.
+- **Help** has the version, the update check, **Report a Problem…**, and **Copy Diagnostics**. Diagnostics leave out layout names, paths, and the sync repository, and the app sends nothing by itself.
+- The update messages offer **What's New** and **Open Disk Image and Quit**.
+- The disk image has start instructions in English and Japanese, and there is a [Japanese README](README.ja.md).
+
+**Safer changes**
+- Deleted layouts go to the Trash, and so does the old version when you replace one. If the Trash refuses it, nothing changes.
+- Return no longer confirms deleting, replacing, removing a group, or disconnecting.
+- ⌘X, ⌘C, ⌘V, ⌘A, and ⌘Z work in name fields.
+
+**Sync**
+- **Cloud Sync** shows when this Mac last synced. **Bring Back from GitHub** restores a layout you deleted here.
+- The sync result names the layouts it sent and saved. Setup offers buttons to get the GitHub CLI and to create a private repository.
+
+**Terminal**
+- `docklayout sync status` prints the repository and the last sync without using the network.
+- `docklayout save` says when it replaced a layout. Mistyped commands and names get a suggestion, and every command accepts `--help`.
+- `docklayout list` marks the active layout with `*` in a terminal. Piped output is unchanged.
+- The `npx` installer prints the path of the app it installed.
+
+**Look**
+- The app icon is now the RubberDock duck on cobalt.
+
 ## 0.5.0
 
 - In the menu bar, choose **Language → System Default**, **English**, or **日本語**. Dock Layout remembers your choice and applies it immediately to menus and newly opened dialogs. CLI commands and saved layout and group names stay the same.

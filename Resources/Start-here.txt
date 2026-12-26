@@ -1,0 +1,48 @@
+Start here
+
+RubberDock saves and switches your macOS Dock layouts. It needs macOS 13 or
+newer.
+
+Coming from Dock Layout? Read “Upgrade from Dock Layout” in this disk image
+first.
+
+1. Drag RubberDock.app onto Applications in this disk image.
+2. Open RubberDock from Applications. Don't run it from the disk image.
+3. Look for three tiles on a shelf in the menu bar. Click them, then choose
+   Save Current Dock…
+
+If macOS blocks RubberDock
+
+1. Open RubberDock once, then close the message.
+2. Open System Settings → Privacy & Security and scroll down to Security.
+3. Click Open Anyway next to RubberDock, and confirm.
+
+You only need to do this once for each version you download.
+
+Help and source code: https://github.com/nicolas-webdev/docklayout
+
+
+はじめに
+
+RubberDock は、macOS の Dock のレイアウトを保存して切り替えるアプリです。
+macOS 13 以降が必要です。
+
+Dock Layout をお使いの方は、先にこのディスクイメージの「旧版からの移行」を
+お読みください。
+
+1. RubberDock.app を、このディスクイメージの「アプリケーション」にドラッグします。
+2. 「アプリケーション」から RubberDock を開きます。ディスクイメージからは
+   直接開かないでください。
+3. メニューバーに、棚に 3 つのタイルが並んだアイコンが表示されます。クリックして
+   「現在の Dock を保存…」を選びます。
+
+RubberDock がブロックされた場合
+
+1. RubberDock を一度開き、表示されたメッセージを閉じます。
+2. 「システム設定」→「プライバシーとセキュリティ」を開き、「セキュリティ」まで
+   スクロールします。
+3. RubberDock の横にある「このまま開く」をクリックし、確認します。
+
+この操作は、ダウンロードしたバージョンごとに一度だけ必要です。
+
+ヘルプとソースコード：https://github.com/nicolas-webdev/docklayout

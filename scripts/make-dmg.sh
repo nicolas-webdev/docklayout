@@ -20,6 +20,7 @@ rm -rf "$STAGE" "$DMG"
 mkdir -p "$STAGE" "${DMG:h}"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
+cp "$ROOT/Resources/Start-here.txt" "$STAGE/Start here・はじめに.txt"
 cp "$ROOT/Resources/Upgrade-from-Dock-Layout.txt" "$STAGE/Upgrade from Dock Layout・旧版からの移行.txt"
 if [[ -n "${NOTARY_PROFILE:-}" ]]; then
   : "${SIGN_IDENTITY:?Use the same Developer ID Application identity as build-app.sh}"

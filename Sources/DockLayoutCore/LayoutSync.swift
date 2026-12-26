@@ -147,6 +147,15 @@ public struct SyncReport: Equatable {
     public var deletedHere: [String] = []
     /// Still on this Mac, but removed from GitHub, so not uploaded again.
     public var deletedThere: [String] = []
+
+    public init(
+        uploaded: [String] = [], downloaded: [String] = [], deletedHere: [String] = [], deletedThere: [String] = []
+    ) {
+        self.uploaded = uploaded
+        self.downloaded = downloaded
+        self.deletedHere = deletedHere
+        self.deletedThere = deletedThere
+    }
 }
 
 /// What this Mac and GitHub last agreed on, in `sync.json`. It lets a sync tell
@@ -225,6 +234,7 @@ public struct LayoutSync {
     private let remote: SyncRemote
     private var store: LayoutStore { layouts.store }
     private var stateURL: URL { store.baseDirectory.appendingPathComponent("sync.json") }
+    private var lastSyncURL: URL { store.baseDirectory.appendingPathComponent("last-sync") }
 
     public init(layouts: DockLayouts, github: GitHubTransport = GitHubCLI()) {
         self.layouts = layouts
@@ -260,6 +270,23 @@ public struct LayoutSync {
         try readState()?.state.repository.name
     }
 
+    /// Whether the GitHub command line tool was found.
+    public var isGitHubAvailable: Bool { remote.transport.isAvailable }
+
+    /// When this Mac last finished a sync, or nil if it hasn't yet.
+    public func lastSynced() -> Date? {
+        guard let text = try? String(contentsOf: lastSyncURL, encoding: .utf8) else { return nil }
+        return ISO8601DateFormatter().date(from: text.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// Synced layouts that were deleted or renamed on this Mac, without asking
+    /// GitHub, so one may be gone from there too.
+    public func deletedHere() -> [String] {
+        guard let state = try? readState()?.state else { return [] }
+        let here = Set(store.names().map { $0.lowercased() })
+        return state.synced.keys.filter { !here.contains($0.lowercased()) }.sorted { $0.lowercased() < $1.lowercased() }
+    }
+
     /// Checks the repository and remembers it. Uploads nothing.
     public func setUp(_ name: String) throws {
         let repository = try remote.find(name)
@@ -279,6 +306,7 @@ public struct LayoutSync {
                 if errno == ENOENT { throw SyncError.notSetUp }
                 throw SyncError.unsafeFile(stateURL.path)
             }
+            unlink(lastSyncURL.path)
         }
     }
 
@@ -340,6 +368,7 @@ public struct LayoutSync {
             }
             if let failure { throw failure }
             guard skipped.isEmpty else { throw SyncError.changedHere(skipped) }
+            try? Data(ISO8601DateFormatter().string(from: Date()).utf8).write(to: lastSyncURL, options: .atomic)
             return plan.report
         }
     }
