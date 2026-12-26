@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 The app is now named **RubberDock**. It keeps the same bundle identifier, layouts, backups, and sync settings. See [Upgrading from Dock Layout](README.md#upgrade).
 
