@@ -551,13 +551,20 @@ check("delete and a changed overwrite discard the old file, an identical save do
     f.dock.set(apps: ["Xcode"])
     expect(try layouts.save("Work") == .replaced)
     let name = discarded.first?.name ?? ""
-    expect(name.range(of: #"^Work \(replaced \d{8}-\d{6}\)\.plist$"#, options: .regularExpression) != nil, name)
+    expect(name.range(of: #"^Work-replaced-\d{8}-\d{6}\.plist$"#, options: .regularExpression) != nil, name)
     expect(discarded.map(\.data) == [old])
     expect(layoutsEqual(try layouts.store.read("Work"), f.dock.layout))
 
     try layouts.delete("Work")
     expect(discarded.map(\.name) == [name, "Work.plist"])
     expect(try filesOnDisk(f).isEmpty)
+
+    // The discarded file can go back into the layouts folder as it is.
+    try layouts.save(String(repeating: "a", count: 64))
+    f.dock.set(apps: ["Mail"])
+    expect(try layouts.save(String(repeating: "a", count: 64)) == .replaced)
+    let long = (discarded.last?.name ?? "") as NSString
+    expect(LayoutStore.isValidName(long.deletingPathExtension) && long.length == 64 + ".plist".count, long as String)
 }
 
 check("nothing changes if the Trash refuses") { f in

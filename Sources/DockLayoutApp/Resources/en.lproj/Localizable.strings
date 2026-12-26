@@ -231,7 +231,7 @@
 "sync.configureMenu" = "Configure…";
 "sync.configureTitle" = "Configure Cloud Sync";
 "sync.conflictCase" = "Choose Manage Layouts → %1$@ → Rename… and change the name to %2$@, then sync again.";
-"sync.conflictEdited" = "%1$@ differs on this Mac and GitHub. Choose Manage Layouts → %1$@ → Rename… and name it %2$@. Then run `%3$@` to bring back the GitHub copy.";
+"sync.conflictEdited" = "%1$@ differs on this Mac and GitHub. Choose Manage Layouts → %1$@ → Rename… and name it %2$@. Then choose Cloud Sync → Bring Back from GitHub → %1$@ to get the GitHub copy. If it isn't listed there, choose Sync Now.";
 "sync.conflictLocalCase" = "%1$@ differ only by case. Rename one under Manage Layouts, then sync again.";
 "sync.connectTitle" = "Use %1$@?";
 "sync.connected" = "Cloud Sync connected";

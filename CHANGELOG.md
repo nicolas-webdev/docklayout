@@ -6,7 +6,7 @@ The app is now named **RubberDock**. It keeps the same bundle identifier, layout
 
 **Menu**
 - Layouts are listed directly in the menu, with their first four app icons and a note when an item can't be found. Grouped layouts sit under their group's name, and lists of more than 20 fold into submenus.
-- ⌘1 to ⌘9 choose a layout while the menu is open, ⌘S saves, and ⌘Z undoes the last switch.
+- With 20 layouts or fewer, ⌘1 to ⌘9 choose one while the menu is open. ⌘S saves and ⌘Z undoes the last switch.
 - **Update … with Current Dock…** saves your changes to the layout you used last, after showing what is added and removed.
 - **Manage Layouts** holds preview, rename, duplicate, move to group, and delete for each layout. **Settings** and **Help** hold the rest.
 - **Preview…** can switch to the layout. **Restore Previous Dock…** shows what each earlier Dock holds.

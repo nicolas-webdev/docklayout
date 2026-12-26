@@ -47,7 +47,10 @@ extension AppDelegate {
     /// After Undo or Restore the Dock may be any earlier one. Remembering the old
     /// layout then would offer to overwrite it with something unrelated.
     private func rememberMatchingLayout() {
-        let matches = layouts.activeNames()
+        rememberLayout(from: layouts.activeNames())
+    }
+
+    func rememberLayout(from matches: [String]) {
         if let last = lastLayout, matches.contains(last) { return }
         lastLayout = matches.first
     }

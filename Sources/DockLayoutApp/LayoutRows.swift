@@ -3,8 +3,8 @@ import DockLayoutCore
 
 /// What the menu shows about each layout, kept between openings. Reading a
 /// layout resolves a bookmark per item, so that happens once per version of its
-/// file. An app can go away without the file changing, so whether each item is
-/// still there is checked every time.
+/// file. An app can go away or come back without the file changing, so whether
+/// each item is there is checked every time, and a layout that misses one is read again.
 final class LayoutRowCache {
     final class Entry {
         let preview: LayoutPreview
@@ -27,7 +27,7 @@ final class LayoutRowCache {
     func entry(for name: String, in layouts: DockLayouts) -> Entry? {
         if let known = entries[name], known.language == L10n.current.language,
            known.modified == Self.modificationDate(name, in: layouts),
-           known.items.allSatisfy({ Self.isMissing($0) == $0.isMissing }) {
+           known.items.allSatisfy({ !$0.isMissing && !Self.isMissing($0) }) {
             return known
         }
         let entry = Self.read(name, in: layouts, language: L10n.current.language, label: L10n.previewLabel)

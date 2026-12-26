@@ -189,7 +189,9 @@ public struct LayoutStore {
     /// copy is made outside the layouts folder, where a sync would trip over it.
     private func discardCopy(of name: String) throws {
         let stamp = Self.stampFormatter().string(from: Date())
-        let copy = baseDirectory.appendingPathComponent("\(name) (replaced \(stamp)).plist")
+        // A valid layout name, so the file works again once it is moved back.
+        let suffix = "-replaced-\(stamp)"
+        let copy = baseDirectory.appendingPathComponent("\(name.prefix(64 - suffix.count))\(suffix).plist")
         try Data(contentsOf: url(for: name)).write(to: copy, options: .atomic)
         do {
             try discard(copy)

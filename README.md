@@ -88,7 +88,7 @@ This describes the current source. v0.5.0 has an earlier menu, with most of thes
 - A check mark sits on each layout that matches the Dock right now. An unchanged copy matches too. A dash marks the layout you used last when nothing matches.
 - Each row shows the layout's first four app icons, and how many items can't be found, if any. Point at a row to see everything in it.
 - Grouped layouts are listed under their group's name. Above 20 layouts, each group and **Ungrouped** becomes a submenu.
-- While the menu is open, ⌘1 to ⌘9 choose the first nine layouts, ⌘S saves, and ⌘Z undoes.
+- While the menu is open, ⌘1 to ⌘9 choose the first nine layouts (with 20 layouts or fewer), ⌘S saves, and ⌘Z undoes.
 
 | Menu item | What it does |
 | --- | --- |
@@ -140,6 +140,8 @@ Run `docklayout` with no arguments to pick from a numbered list.
 | `docklayout help` | List every command. Add `--help` to a command for its usage |
 
 Names are letters, numbers, `.`, `_`, and `-`, up to 64 characters. Saving under a name you already use replaces that layout and moves the old version to the Trash.
+
+This describes the current source. In v0.5.0, deleting or replacing a layout is **permanent**, and `sync status`, the `*` in `list`, and `--help` after a command don't exist yet.
 
 Every switch keeps a backup of the Dock you had a moment earlier. `docklayout undo` puts that back. The ten most recent backups stay in `~/.config/docklayout/backups`. Loading the layout the Dock already has does nothing: no backup, no restart.
 
@@ -224,7 +226,7 @@ Saved layouts stay in `~/.config/docklayout/layouts`. Delete that folder if you 
 
 ## Get help
 
-Choose **Help → Report a Problem…** in the menu. It shows you a short summary first: versions, settings, and counts, with no layout names or paths. Then it opens a GitHub issue in your browser, and nothing is sent until you submit it there.
+Choose **Help → Report a Problem…** in the menu (not in v0.5.0). It shows you a short summary first: versions, settings, and counts, with no layout names or paths. Then it opens a GitHub issue in your browser, and nothing is sent until you submit it there.
 
 You can also [open an issue](https://github.com/nicolas-webdev/docklayout/issues) yourself. Issues are public, so leave out names and paths you don't want to share.
 

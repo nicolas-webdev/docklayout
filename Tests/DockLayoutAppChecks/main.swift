@@ -592,7 +592,7 @@ expect(try usedMessages == ["Couldn't update Play"] && usedApp.lastSignal == "Sw
 trashRefuses = false
 click(updatePlay, in: usedApp)
 expect(layoutsEqual(try used.store.read("Play"), MemoryDock.layout("C")) && usedApp.lastSignal == "Updated Play" &&
-       discarded.count == 1 && discarded[0].hasPrefix("Play (replaced "), "Update saves the Dock and discards the old version")
+       discarded.count == 1 && discarded[0].hasPrefix("Play-replaced-"), "Update saves the Dock and discards the old version")
 expect(item(updatePlay, in: usedApp) == nil && item("Play", in: usedApp)?.state == .on, "and the layout matches again")
 expect(usedDock.applied == 1 && usedDock.restarts == 0 && used.backups().count == 1, "updating never writes to the Dock")
 
@@ -638,6 +638,15 @@ for answer in [false, true] {
 }
 expect(layoutsEqual(usedDock.layout, MemoryDock.layout("A")) && usedApp.lastSignal == "Switched to Work" &&
        usedApp.lastLayout == "Work", "the previewed layout is on the Dock and remembered")
+
+usedDock.layout = MemoryDock.layout("C") // docklayout load Play, in a terminal
+usedApp.menuWillOpen(menu)
+usedDock.layout = MemoryDock.layout("D")
+usedApp.menuWillOpen(menu)
+expect(usedApp.lastLayout == "Play" && titles(of: menu).contains(updatePlay),
+       "a switch made outside the app is remembered, so Update never offers the wrong layout")
+usedDock.layout = MemoryDock.layout("A")
+usedApp.menuWillOpen(menu)
 
 usedApp.dockIsRunning = { false }
 click("The Dock isn't running. Restart It", in: usedApp)
@@ -941,7 +950,7 @@ click(syncNow, in: macA)
 click(syncNow, in: macB)
 let keptLocal = try cloudB.store.read("Work")
 expect(cloudMessages.last?.contains("Manage Layouts → Work → Rename…") == true &&
-       cloudMessages.last?.contains("docklayout sync get Work") == true &&
+       cloudMessages.last?.contains("Cloud Sync → Bring Back from GitHub → Work") == true &&
        layoutsEqual(keptLocal, MemoryDock.layout("Changed B")) && uploads() == 2,
        "a conflicting edit is preserved and the menu tells the user how to keep both copies")
 macB.confirmDestructive = { title, body, button in
@@ -1338,7 +1347,7 @@ expect(item(["Cloud Sync", "Sync Complete"], in: macA) != nil, "existing status 
 click(["Settings", "Language", "日本語"], in: macA)
 let conflict = L10n.describe(SyncError.conflicts([.edited("Layout-A", copy: "Layout-A-copy")]))
 expect(conflict.contains("「レイアウトを管理」→「Layout-A」→「名前を変更…」") && conflict.contains("Layout-A-copy") &&
-       conflict.contains("docklayout sync get Layout-A"), "Japanese conflicts keep the layout names and exact CLI command")
+       conflict.contains("「クラウド同期」→「GitHub から復元」→「Layout-A」"), "Japanese conflicts keep the layout names and the exact menu path")
 let failure = L10n.describe(SyncError.badSnapshot(.version(found: 901, supported: 2)))
 expect(failure.contains("docklayout-layouts.json") && failure.contains("901") && failure.contains("2") &&
        failure.contains("変更されていません"), "Japanese snapshot guidance retains filename and version arguments")

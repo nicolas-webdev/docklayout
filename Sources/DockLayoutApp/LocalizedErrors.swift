@@ -95,7 +95,7 @@ extension L10n {
     private static func describeConflict(_ conflict: SyncConflict) -> String {
         switch conflict {
         case .edited(let name, let copy):
-            return text("sync.conflictEdited", name, copy, "docklayout sync get \(name)")
+            return text("sync.conflictEdited", name, copy)
         case .capitals(let here, let there):
             return text("sync.conflictCase", here, there)
         case .capitalsHere(let names):

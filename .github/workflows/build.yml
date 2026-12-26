@@ -56,6 +56,14 @@ jobs:
           "dist/RubberDock.app/Contents/Helpers/docklayout" --version
           "dist/RubberDock.app/Contents/MacOS/DockLayout" --debug-menu
           lipo -archs "dist/RubberDock.app/Contents/MacOS/DockLayout"
+          # The checks use a stand-in for the Trash, so prove the shipped command uses the real one.
+          layout="Trash-check-$GITHUB_RUN_ID"
+          export DOCKLAYOUT_DIR="$RUNNER_TEMP/trash-check"
+          "dist/RubberDock.app/Contents/Helpers/docklayout" save "$layout"
+          "dist/RubberDock.app/Contents/Helpers/docklayout" delete "$layout"
+          test ! -e "$DOCKLAYOUT_DIR/layouts/$layout.plist"
+          test -f "$HOME/.Trash/$layout.plist"
+          unset DOCKLAYOUT_DIR
           scripts/check-sync.sh "dist/RubberDock.app/Contents/Helpers/docklayout"
 
       - name: Make DMG

@@ -58,6 +58,8 @@ enum Dialogs {
         alert.messageText = title
         alert.informativeText = body
         alert.window.level = .floating
+        // The copy in Applications asks this one to quit, which an open alert would refuse.
+        alert.window.preventsApplicationTerminationWhenModal = false
         // A menu bar app isn't frontmost; bring the alert forward.
         NSApp.activate(ignoringOtherApps: true)
         return alert

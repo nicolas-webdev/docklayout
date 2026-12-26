@@ -79,11 +79,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refreshStatusItem()
         layoutRows.warm(layouts)
 
-        DispatchQueue.main.async {
-            if self.isTemporaryLocation() {
-                self.warnTemporaryLocation()
-            } else if firstLaunch, self.layouts.names().isEmpty {
-                self.showWelcome()
+        // Not DispatchQueue.main: a dialog opened from it holds up the queue until it closes.
+        RunLoop.main.perform {
+            MainActor.assumeIsolated {
+                if self.isTemporaryLocation() {
+                    self.warnTemporaryLocation()
+                } else if firstLaunch, self.layouts.names().isEmpty {
+                    self.showWelcome()
+                }
             }
         }
     }
@@ -91,7 +94,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Opening the app again is how people look for it, so show where it is.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if NSApp.modalWindow == nil {
-            DispatchQueue.main.async { self.statusItem?.button?.performClick(nil) }
+            RunLoop.main.perform {
+                MainActor.assumeIsolated { self.statusItem?.button?.performClick(nil) }
+            }
         }
         return false
     }
@@ -107,7 +112,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let library = layouts.store.groupedLayouts()
         let active = busy ? [] : layouts.activeNames()
-        // Another tool may have switched the Dock, so an exact match beats what we remember.
+        // The command may have switched the Dock, so an exact match beats what we remember.
+        if !active.isEmpty { rememberLayout(from: active) }
         let remembered = busy || !active.isEmpty ? nil : lastLayout.flatMap { library.names.contains($0) ? $0 : nil }
         if library.isEmpty {
             menu.addItem(disabledItem(L10n.text("layout.empty")))
