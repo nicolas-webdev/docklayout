@@ -12,6 +12,8 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
+    # A dialog left open by a check would otherwise hold the runner for hours.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,13 +40,32 @@ jobs:
         run: scripts/build-app.sh
 
       - name: Test native app and packaged localizations
-        run: scripts/check-app.sh "dist/RubberDock.app"
+        run: |
+          export SNAPSHOTS="$RUNNER_TEMP/dialogs"
+          mkdir -p "$SNAPSHOTS"
+          iconutil -c iconset "dist/RubberDock.app/Contents/Resources/AppIcon.icns" -o "$SNAPSHOTS/AppIcon.iconset"
+          scripts/check-app.sh "dist/RubberDock.app"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dialogs
+          path: ${{ runner.temp }}/dialogs
+          if-no-files-found: warn
 
       - name: Smoke test the bundled CLI
         run: |
           "dist/RubberDock.app/Contents/Helpers/docklayout" --version
           "dist/RubberDock.app/Contents/MacOS/DockLayout" --debug-menu
           lipo -archs "dist/RubberDock.app/Contents/MacOS/DockLayout"
+          # The checks use a stand-in for the Trash, so prove the shipped command uses the real one.
+          layout="Trash-check-$GITHUB_RUN_ID"
+          export DOCKLAYOUT_DIR="$RUNNER_TEMP/trash-check"
+          "dist/RubberDock.app/Contents/Helpers/docklayout" save "$layout"
+          "dist/RubberDock.app/Contents/Helpers/docklayout" delete "$layout"
+          test ! -e "$DOCKLAYOUT_DIR/layouts/$layout.plist"
+          test -f "$HOME/.Trash/$layout.plist"
+          unset DOCKLAYOUT_DIR
           scripts/check-sync.sh "dist/RubberDock.app/Contents/Helpers/docklayout"
 
       - name: Make DMG

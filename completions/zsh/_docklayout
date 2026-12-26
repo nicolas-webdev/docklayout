@@ -10,9 +10,10 @@ _docklayout() {
     'show:Print a layout or the live Dock'
     'duplicate:Copy a saved layout under a new name'
     'rename:Rename a saved layout'
-    'delete:Delete a saved layout'
+    'delete:Move a saved layout to the Trash'
     'undo:Restore the Dock from before the last switch'
     'sync:Exchange layouts with a private GitHub repository'
+    'raycast:Write Raycast scripts for the saved layouts'
     'restart-dock:Start the Dock again if it is not showing'
     'help:Show usage'
   )
@@ -23,7 +24,12 @@ _docklayout() {
   fi
 
   if (( CURRENT > 3 )); then
-    [[ ${words[2]} == (duplicate|rename) ]] && (( CURRENT == 4 )) && _message 'new layout name'
+    (( CURRENT == 4 )) || return
+    case "${words[2]} ${words[3]}" in
+      duplicate\ *|rename\ *) _message 'new layout name' ;;
+      'sync get') _message 'name of a layout deleted on this Mac' ;;
+      'sync setup') _message '<owner>/<repository>' ;;
+    esac
     return
   fi
 
@@ -39,6 +45,7 @@ _docklayout() {
     sync)
       _values 'sync command' \
         'setup[Choose a private GitHub repository]' \
+        'status[Print the repository and the last sync]' \
         'get[Sync, and bring back a layout deleted on this Mac]' \
         'off[Forget the repository]'
       ;;

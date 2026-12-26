@@ -20,6 +20,7 @@ app="$mount/RubberDock.app"
 volume="$(diskutil info -plist "$mount" | plutil -extract VolumeName raw -o - -)"
 expect "$volume" RubberDock
 [[ -d "$app" && ! -L "$app" && ! -e "$mount/Dock Layout.app" && ! -L "$mount/Dock Layout.app" ]]
+[[ -s "$mount/Start here・はじめに.txt" ]] || { echo "The start instructions are missing." >&2; exit 1; }
 [[ -f "$mount/Upgrade from Dock Layout・旧版からの移行.txt" ]]
 expect "$(readlink "$mount/Applications")" /Applications
 for key in CFBundleName CFBundleDisplayName; do

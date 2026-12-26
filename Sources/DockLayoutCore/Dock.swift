@@ -133,7 +133,8 @@ public struct DockLayouts {
 
     #if os(macOS)
     public static func system() -> DockLayouts {
-        DockLayouts(store: LayoutStore(), dock: SystemDock())
+        let store = LayoutStore(discard: { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) })
+        return DockLayouts(store: store, dock: SystemDock())
     }
     #endif
 
@@ -151,7 +152,8 @@ public struct DockLayouts {
         return store.names(matching: live)
     }
 
-    public func save(_ name: String) throws {
+    @discardableResult
+    public func save(_ name: String) throws -> SaveResult {
         try withDockLock {
             try store.write(try liveLayout(), as: name)
         }
@@ -226,6 +228,21 @@ public struct DockLayouts {
         _ name: String, fallbackLabel: (LayoutPreview.FallbackLabel) -> String = { $0.english }
     ) throws -> LayoutPreview {
         LayoutPreview(try store.read(name), fallbackLabel: fallbackLabel)
+    }
+
+    public func livePreview(
+        fallbackLabel: (LayoutPreview.FallbackLabel) -> String = { $0.english }
+    ) throws -> LayoutPreview {
+        LayoutPreview(try liveLayout(), fallbackLabel: fallbackLabel)
+    }
+
+    public func summary(
+        of backup: Backup, fallbackLabel: (LayoutPreview.FallbackLabel) -> String = { $0.english }
+    ) -> BackupSummary {
+        guard let layout = try? store.readBackup(backup.url) else { return BackupSummary(matches: [], preview: nil) }
+        return BackupSummary(
+            matches: store.names(matching: layout), preview: LayoutPreview(layout, fallbackLabel: fallbackLabel)
+        )
     }
 
     /// Runs `body` while holding a lock shared by every docklayout process, so

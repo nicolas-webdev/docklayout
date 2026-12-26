@@ -60,7 +60,7 @@ final class NamePrompt: NSObject, NSTextFieldDelegate {
 
     /// Nil if the user cancels.
     func run() -> String? {
-        withExtendedLifetime(self) { alert.runModal() == .alertFirstButtonReturn ? name : nil }
+        withExtendedLifetime(self) { Dialogs.run(alert) == .alertFirstButtonReturn ? name : nil }
     }
 
     static func explain(_ problem: DockLayoutError?) -> String? {
@@ -75,7 +75,75 @@ final class NamePrompt: NSObject, NSTextFieldDelegate {
     }
 }
 
-/// Lists what a saved layout holds. Read-only: its one button closes it.
+extension Dialogs {
+    /// Asks which earlier Dock to restore. Nil if the user cancels.
+    static func chooseBackup(_ backups: [Backup], describe: @escaping (Backup) -> BackupSummary) -> Backup? {
+        let (alert, popup) = backupChooser(backups, describe: describe)
+        guard run(alert) == .alertFirstButtonReturn else { return nil }
+        return popup.selectedItem?.representedObject as? Backup
+    }
+
+    static func backupChooser(
+        _ backups: [Backup], describe: ((Backup) -> BackupSummary)? = nil
+    ) -> (NSAlert, NSPopUpButton) {
+        let alert = makeAlert(L10n.text("backup.restoreTitle"), body: L10n.text("backup.restoreBody"))
+        let restore = alert.addButton(withTitle: L10n.text("button.restore"))
+        addCancel(to: alert)
+        let chooser = BackupChooser(backups, restore: restore, describe: describe)
+        alert.accessoryView = chooser
+        alert.window.initialFirstResponder = chooser.popup
+        return (alert, chooser.popup)
+    }
+}
+
+/// The backups by date, with a line saying what the chosen one holds.
+final class BackupChooser: NSView {
+    let popup = NSPopUpButton(frame: NSRect(x: 0, y: 56, width: 300, height: 26))
+    let summary = NSTextField(wrappingLabelWithString: "")
+    private let restore: NSButton
+    private let describe: ((Backup) -> BackupSummary)?
+
+    init(_ backups: [Backup], restore: NSButton, describe: ((Backup) -> BackupSummary)?) {
+        self.restore = restore
+        self.describe = describe
+        super.init(frame: NSRect(x: 0, y: 0, width: 300, height: 82))
+        for (backup, title) in zip(backups, Backup.titles(for: backups, locale: L10n.current.locale)) {
+            popup.addItem(withTitle: title)
+            popup.lastItem?.representedObject = backup
+        }
+        popup.setAccessibilityLabel(L10n.text("backup.accessibility"))
+        popup.target = self
+        popup.action = #selector(choose)
+        summary.frame = NSRect(x: 2, y: 0, width: 296, height: 48)
+        summary.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        summary.textColor = .secondaryLabelColor
+        summary.maximumNumberOfLines = 3
+        summary.cell?.truncatesLastVisibleLine = true
+        addSubview(popup)
+        addSubview(summary)
+        update()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("Not used from a nib") }
+
+    @objc private func choose() {
+        update()
+        NSAccessibility.post(element: summary, notification: .announcementRequested, userInfo: [
+            .announcement: summary.stringValue, .priority: NSAccessibilityPriorityLevel.high.rawValue,
+        ])
+    }
+
+    private func update() {
+        guard let describe, let backup = popup.selectedItem?.representedObject as? Backup else { return }
+        let found = describe(backup)
+        summary.stringValue = L10n.summary(found)
+        restore.isEnabled = found.preview != nil
+    }
+}
+
+/// Lists what a saved layout holds, and offers to switch to it unless it is
+/// on the Dock already.
 final class PreviewAlert: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     enum Row: Equatable {
         case header(String)
@@ -86,22 +154,28 @@ final class PreviewAlert: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     let alert: NSAlert
     let table = NSTableView()
     let rows: [Row]
+    private let canSwitch: Bool
     private static let width: CGFloat = 320
     private static let rowHeight: CGFloat = 24
 
-    init(name: String, preview: LayoutPreview) {
+    /// `note` says how the layout compares with the Dock.
+    init(name: String, preview: LayoutPreview, note: String? = nil, canSwitch: Bool = false) {
+        self.canSwitch = canSwitch
         rows = [(L10n.text("preview.apps"), preview.apps), (L10n.text("preview.folders"), preview.others)].flatMap { title, items in
             [.header(title)] + (items.isEmpty ? [.empty] : items.map(Row.item))
         }
         let missing = (preview.apps + preview.others).filter(\.isMissing).count
         var body = L10n.text("preview.body")
+        if let note { body += "\n\n" + note }
         if missing > 0 {
             body += "\n\n" + (missing == 1 ? L10n.text("preview.oneMissing") : L10n.text("preview.missing", missing))
         }
         alert = Dialogs.makeAlert(L10n.text("preview.title", name), body: body)
         super.init()
 
-        alert.addButton(withTitle: L10n.text("button.done"))
+        if canSwitch { alert.addButton(withTitle: L10n.text("button.switch")) }
+        let done = alert.addButton(withTitle: L10n.text("button.done"))
+        if canSwitch { done.keyEquivalent = "\u{1b}" }
         let column = NSTableColumn(identifier: .init("item"))
         column.width = Self.width
         table.addTableColumn(column)
@@ -123,16 +197,17 @@ final class PreviewAlert: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         scroll.autohidesScrollers = true
         scroll.borderType = .lineBorder
         let accessory = EscapeClosesView(frame: scroll.frame)
-        accessory.button = alert.buttons[0]
+        accessory.button = done
         accessory.addSubview(scroll)
         alert.accessoryView = accessory
         alert.window.initialFirstResponder = table
         table.reloadData()
     }
 
-    func run() {
+    /// True to switch to this layout.
+    func run() -> Bool {
         // The table only holds its data source weakly.
-        _ = withExtendedLifetime(self) { alert.runModal() }
+        withExtendedLifetime(self) { Dialogs.run(alert) == .alertFirstButtonReturn } && canSwitch
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int { rows.count }

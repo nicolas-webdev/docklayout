@@ -1,7 +1,7 @@
 {
   "name": "docklayout",
   "version": "0.5.0",
-  "description": "Save and switch macOS Dock layouts from a menu bar icon or the terminal",
+  "description": "Save and switch macOS Dock layouts from the menu bar or the terminal",
   "bin": {
     "docklayout": "npm/cli.js"
   },
@@ -26,7 +26,13 @@
   "license": "MIT",
   "keywords": [
     "macos",
+    "mac",
     "dock",
-    "menubar"
+    "dock-layout",
+    "dock-switcher",
+    "menubar",
+    "menu-bar",
+    "rubberdock",
+    "productivity"
   ]
 }

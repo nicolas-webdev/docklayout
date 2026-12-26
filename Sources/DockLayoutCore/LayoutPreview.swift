@@ -37,6 +37,46 @@ public struct LayoutPreview: Equatable {
     }
 }
 
+/// What changes on the Dock when it goes from one layout to another, by label.
+public struct LayoutDifference: Equatable {
+    public let added: [String]
+    public let removed: [String]
+    /// The same items, but in another order or with other details or spacers.
+    public let isReordered: Bool
+
+    public init(from old: LayoutPreview, to new: LayoutPreview) {
+        added = Self.labels(of: new, without: old)
+        removed = Self.labels(of: old, without: new)
+        isReordered = added.isEmpty && removed.isEmpty && old != new
+    }
+
+    /// Counts repeats: a second Mail is an addition.
+    private static func labels(of preview: LayoutPreview, without other: LayoutPreview) -> [String] {
+        var known = Dictionary(labels(of: other).map { ($0, 1) }, uniquingKeysWith: +)
+        return labels(of: preview).filter { label in
+            guard let count = known[label], count > 0 else { return true }
+            known[label] = count - 1
+            return false
+        }
+    }
+
+    private static func labels(of preview: LayoutPreview) -> [String] {
+        (preview.apps + preview.others).filter { $0.kind != .spacer }.map(\.label)
+    }
+}
+
+/// What a backup holds, and the saved layouts it is the same as.
+public struct BackupSummary: Equatable {
+    public let matches: [String]
+    /// Nil if the backup can't be read.
+    public let preview: LayoutPreview?
+
+    public init(matches: [String], preview: LayoutPreview?) {
+        self.matches = matches
+        self.preview = preview
+    }
+}
+
 extension LayoutPreview.Item {
     init(tile: Any, fallbackLabel: (LayoutPreview.FallbackLabel) -> String) {
         let tile = tile as? [String: Any] ?? [:]

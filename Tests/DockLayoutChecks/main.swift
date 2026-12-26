@@ -537,6 +537,161 @@ check("a gh that hangs, floods or misbehaves is stopped") { f in
     }
 }
 
+check("delete and a changed overwrite discard the old file, an identical save doesn't") { f in
+    var discarded: [(name: String, data: Data)] = []
+    let layouts = DockLayouts(store: LayoutStore(baseDirectory: f.directory) { url in
+        discarded.append((url.lastPathComponent, try Data(contentsOf: url)))
+        try FileManager.default.removeItem(at: url)
+    }, dock: f.dock)
+    expect(try layouts.save("Work") == .saved)
+    expect(try layouts.save("Work") == .saved)
+    expect(discarded.isEmpty, "an identical layout was discarded")
+    let old = try Data(contentsOf: layouts.store.url(for: "Work"))
+
+    f.dock.set(apps: ["Xcode"])
+    expect(try layouts.save("Work") == .replaced)
+    let name = discarded.first?.name ?? ""
+    expect(name.range(of: #"^Work-replaced-\d{8}-\d{6}\.plist$"#, options: .regularExpression) != nil, name)
+    expect(discarded.map(\.data) == [old])
+    expect(layoutsEqual(try layouts.store.read("Work"), f.dock.layout))
+
+    try layouts.delete("Work")
+    expect(discarded.map(\.name) == [name, "Work.plist"])
+    expect(try filesOnDisk(f).isEmpty)
+
+    // The discarded file can go back into the layouts folder as it is.
+    try layouts.save(String(repeating: "a", count: 64))
+    f.dock.set(apps: ["Mail"])
+    expect(try layouts.save(String(repeating: "a", count: 64)) == .replaced)
+    let long = (discarded.last?.name ?? "") as NSString
+    expect(LayoutStore.isValidName(long.deletingPathExtension) && long.length == 64 + ".plist".count, long as String)
+}
+
+check("nothing changes if the Trash refuses") { f in
+    struct Refused: Error, Equatable {}
+    try f.layouts.save("Work")
+    try f.layouts.createGroup("Office")
+    try f.layouts.moveLayout("Work", toGroup: "Office")
+    let old = try Data(contentsOf: f.layouts.store.url(for: "Work"))
+    let files = try FileManager.default.subpathsOfDirectory(atPath: f.directory.path).sorted()
+    let layouts = DockLayouts(store: LayoutStore(baseDirectory: f.directory) { _ in throw Refused() }, dock: f.dock)
+    f.dock.set(apps: ["Xcode"])
+    expect(throws: Refused()) { try layouts.save("Work") }
+    expect(throws: Refused()) { try layouts.delete("Work") }
+    expect(try Data(contentsOf: f.layouts.store.url(for: "Work")) == old)
+    expect(try FileManager.default.subpathsOfDirectory(atPath: f.directory.path).sorted() == files)
+    expect(f.layouts.store.groupedLayouts().groups.first?.layouts == ["Work"])
+}
+
+check("a difference names what is added and removed, and counts repeats") { _ in
+    func preview(_ apps: [String], _ others: [String] = []) -> LayoutPreview {
+        LayoutPreview(FakeDock.layout(apps: apps, others: others))
+    }
+    let work = preview(["Safari", "spacer", "Mail"], ["Downloads"])
+    let changed = LayoutDifference(from: work, to: preview(["Figma", "Safari", "Safari"], ["Downloads", "Projects"]))
+    expect(changed.added == ["Figma", "Safari", "Projects"], "\(changed.added)")
+    expect(changed.removed == ["Mail"], "\(changed.removed)")
+    expect(!changed.isReordered)
+    for same in [preview(["Mail", "spacer", "Safari"], ["Downloads"]), preview(["Safari", "Mail"], ["Downloads"])] {
+        let difference = LayoutDifference(from: work, to: same)
+        expect(difference.added.isEmpty && difference.removed.isEmpty && difference.isReordered)
+    }
+    let none = LayoutDifference(from: work, to: work)
+    expect(none.added.isEmpty && none.removed.isEmpty && !none.isReordered)
+}
+
+check("a backup summary names its matches, and says when it can't be read") { f in
+    try f.layouts.save("Work")
+    try f.layouts.duplicate("Work", as: "Copy")
+    try f.layouts.store.backup(f.dock.layout, at: Date(timeIntervalSinceNow: -60))
+    try f.layouts.store.backup(FakeDock.layout(apps: ["spacer", "Xcode"]))
+    let backups = f.layouts.backups()
+    let known = f.layouts.summary(of: backups[1])
+    expect(known.matches == ["Copy", "Work"] && known.preview?.apps.count == 3)
+    let other = f.layouts.summary(of: backups[0], fallbackLabel: { _ in "Gap" })
+    expect(other.matches.isEmpty && other.preview?.apps.map(\.label) == ["Gap", "Xcode"])
+    try Data("not a plist".utf8).write(to: backups[0].url)
+    expect(f.layouts.summary(of: backups[0]) == BackupSummary(matches: [], preview: nil))
+}
+
+check("the live preview shows the Dock and changes nothing") { f in
+    let preview = try f.layouts.livePreview(fallbackLabel: { _ in "Gap" })
+    expect(preview.apps.map(\.label) == ["Safari", "Gap", "Mail"] && preview.others.map(\.label) == ["Downloads"])
+    expect(f.dock.applied == 0 && f.dock.restarts == 0)
+}
+
+/// A private repository that holds nothing yet.
+struct EmptyGitHub: GitHubTransport {
+    var isOffline = false
+
+    func send(_ method: String, _ path: String, body: Data?) throws -> GitHubResponse {
+        if isOffline { throw SyncError.unreachable }
+        if path.hasSuffix("/git/trees/HEAD") {
+            return GitHubResponse(status: 409, body: Data(#"{"message": "Git Repository is empty."}"#.utf8))
+        }
+        let answer: [String: Any] = [
+            "id": 41, "full_name": "me/docks", "html_url": "https://github.com/me/docks",
+            "private": true, "visibility": "private", "fork": false,
+        ]
+        return GitHubResponse(status: 200, body: try JSONSerialization.data(withJSONObject: answer))
+    }
+}
+
+check("the last sync is remembered when it succeeds, and forgotten with the repository") { f in
+    let sync = LayoutSync(layouts: f.layouts, github: EmptyGitHub())
+    try sync.setUp("me/docks")
+    expect(sync.lastSynced() == nil, "setting up isn't a sync")
+    expect(throws: SyncError.unreachable) {
+        _ = try LayoutSync(layouts: f.layouts, github: EmptyGitHub(isOffline: true)).sync()
+    }
+    expect(sync.lastSynced() == nil, "a failed sync was remembered")
+    _ = try sync.sync()
+    expect(sync.lastSynced().map { abs($0.timeIntervalSinceNow) < 60 } == true)
+    try sync.turnOff()
+    expect(sync.lastSynced() == nil)
+
+    try sync.setUp("me/docks")
+    let file = f.directory.appendingPathComponent("last-sync")
+    try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
+    _ = try sync.sync()
+    expect(sync.lastSynced() == nil, "a date that can't be written doesn't fail the sync")
+}
+
+check("layouts deleted here are listed without asking GitHub") { f in
+    let sync = LayoutSync(layouts: f.layouts, github: EmptyGitHub(isOffline: true))
+    expect(sync.deletedHere().isEmpty)
+    try f.layouts.save("Work")
+    let state = #"{"version": 1, "repository": {"id": 41, "name": "me/docks"}, "synced": {"work": "a", "play": "b", "Home": "c"}}"#
+    let file = f.directory.appendingPathComponent("sync.json")
+    try Data(state.utf8).write(to: file)
+    expect(sync.deletedHere() == ["Home", "play"], "\(sync.deletedHere())")
+    try Data("{".utf8).write(to: file)
+    expect(sync.deletedHere().isEmpty)
+}
+
+check("gh is available only when it is on the path") { f in
+    let tool = f.directory.appendingPathComponent("gh")
+    try FileManager.default.createDirectory(at: f.directory, withIntermediateDirectories: true)
+    let github = GitHubCLI(environment: ["PATH": "relative:\(f.directory.path)"])
+    expect(!github.isAvailable)
+    expect(!LayoutSync(layouts: f.layouts, github: github).isGitHubAvailable)
+    try Data("#!/bin/sh\n".utf8).write(to: tool)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path)
+    expect(github.isAvailable)
+    expect(LayoutSync(layouts: f.layouts, github: EmptyGitHub()).isGitHubAvailable, "the default is available")
+}
+
+check("suggestions are close, and none is better than a wild guess") { _ in
+    let commands = ["load", "undo", "save", "list", "show", "delete", "rename", "sync"]
+    for (typed, meant) in [("laod", "load"), ("lod", "load"), ("SAVE", "save"), ("dlete", "delete"), ("renmae", "rename")] {
+        expect(Suggestion.closest(to: typed, in: commands) == meant, typed)
+    }
+    for typed in ["", "x", "nonsense", "remove"] {
+        expect(Suggestion.closest(to: typed, in: commands) == nil, typed)
+    }
+    expect(Suggestion.closest(to: "Work", in: []) == nil)
+}
+
 var failed = 0
 for (name, body) in checks {
     let directory = FileManager.default.temporaryDirectory

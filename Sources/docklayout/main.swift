@@ -1,33 +1,95 @@
 import DockLayoutCore
 import Foundation
 
-let usage = """
-docklayout \(DockLayoutVersion.current)
+/// One way to run docklayout, as the help shows it.
+struct Command {
+    let usage: String
+    let summary: String
 
-Usage:
-  docklayout                 Pick a layout and switch to it
-  docklayout save <name>     Snapshot the current Dock
-  docklayout load <name>     Switch to a saved layout
-  docklayout list            List saved layouts
-  docklayout active          Print each layout that matches the Dock right now
-  docklayout show [name]     Print a layout, or the live Dock
-  docklayout duplicate <name> <new-name>
-                             Copy a saved layout
-  docklayout rename <name> <new-name>
-                             Rename a saved layout
-  docklayout delete <name>   Delete a saved layout
-  docklayout undo            Restore the Dock from before the last switch
-  docklayout restart-dock    Start the Dock again if it isn't showing
+    /// The words typed as they are: ["sync", "get"] for "sync get <name>".
+    var words: [String] {
+        Array(usage.split(separator: " ").map(String.init).prefix { !$0.hasPrefix("<") && !$0.hasPrefix("[") })
+    }
 
-  docklayout sync setup <owner>/<repository>
-                             Choose a private GitHub repository to keep layouts in
-  docklayout sync            Exchange layouts with that repository
-  docklayout sync get <name> Sync, and bring back a layout deleted on this Mac
-  docklayout sync off        Forget the repository
+    var row: String {
+        let command = "docklayout \(usage)"
+        let gap = command.count < 27
+            ? String(repeating: " ", count: 27 - command.count)
+            : "\n" + String(repeating: " ", count: 29)
+        return "  \(command)\(gap)\(summary)"
+    }
+}
 
-Layouts are stored in ~/.config/docklayout/layouts.
+let sections: [(title: String, commands: [Command])] = [
+    ("Switch", [
+        Command(usage: "", summary: "Pick a layout and switch to it"),
+        Command(usage: "load <name>", summary: "Switch to a saved layout"),
+        Command(usage: "undo", summary: "Restore the Dock from before the last switch"),
+        Command(usage: "active", summary: "Print each layout that matches the Dock right now"),
+    ]),
+    ("Manage layouts", [
+        Command(usage: "save <name>", summary: "Snapshot the current Dock"),
+        Command(usage: "list", summary: "List saved layouts"),
+        Command(usage: "show [name]", summary: "Print a layout, or the live Dock"),
+        Command(usage: "duplicate <name> <new-name>", summary: "Copy a saved layout"),
+        Command(usage: "rename <name> <new-name>", summary: "Rename a saved layout"),
+        Command(usage: "delete <name>", summary: "Move a saved layout to the Trash"),
+    ]),
+    ("Sync", [
+        Command(usage: "sync", summary: "Exchange layouts with your private GitHub repository"),
+        Command(usage: "sync setup <owner>/<repository>", summary: "Choose the repository to keep layouts in"),
+        Command(usage: "sync status", summary: "Print the repository and the last sync"),
+        Command(usage: "sync get <name>", summary: "Sync, and bring back a layout deleted on this Mac"),
+        Command(usage: "sync off", summary: "Forget the repository"),
+    ]),
+    ("Other", [
+        Command(usage: "raycast", summary: "Write Raycast scripts for the saved layouts"),
+        Command(usage: "restart-dock", summary: "Start the Dock again if it isn't showing"),
+        Command(usage: "help", summary: "Print this help"),
+    ]),
+]
 
-"""
+let usage = "docklayout \(DockLayoutVersion.current)\n\n"
+    + sections.map { "\($0.title):\n" + $0.commands.map(\.row).joined(separator: "\n") + "\n\n" }.joined()
+    + """
+    For one command, run: docklayout <command> --help
+    Layouts are stored in ~/.config/docklayout/layouts.
+
+    """
+
+let helpHint = "Run docklayout help for all commands."
+
+/// Every way to run the command in `args`: one for "sync get", all five for "sync".
+func commands(matching args: [String]) -> [Command] {
+    let name = args.first == "current" ? "show" : args.first
+    let named = sections.flatMap(\.commands).filter { $0.words.first == name }
+    let exact = named.filter { $0.words.count > 1 && $0.words[1] == args.dropFirst().first }
+    return exact.isEmpty ? named : exact
+}
+
+/// Why `args` can't be run: a mistyped command, or a known one with the wrong arguments.
+func misuse(_ args: [String]) -> Failure {
+    let found = commands(matching: args)
+    let isSubcommandUnknown = found.contains { $0.words.count > 1 } && found.count > 1 && args.count > 1
+    guard found.isEmpty || isSubcommandUnknown else {
+        let lines = found.map { "docklayout \($0.usage)" }
+        return Failure(message: "Usage: " + lines.joined(separator: "\n       ") + "\n" + helpHint)
+    }
+    let options = found.isEmpty
+        ? sections.flatMap(\.commands).compactMap(\.words.first)
+        : found.compactMap { $0.words.dropFirst().first }
+    let typed = found.isEmpty ? args[0] : args[1]
+    let prefix = found.isEmpty ? "" : "\(args[0]) "
+    let hint = Suggestion.closest(to: typed, in: options).map { " Did you mean \(prefix)\($0)?" } ?? ""
+    return Failure(message: "Unknown command: \(prefix)\(typed).\(hint)\n\(helpHint)")
+}
+
+func help(for args: [String]) throws -> String {
+    let found = commands(matching: args.prefix(1) + args.dropFirst().filter { !$0.hasPrefix("-") })
+    guard let first = found.first else { throw misuse(args) }
+    guard found.count > 1 else { return "Usage: docklayout \(first.usage)\n\n\(first.summary)" }
+    return "Usage:\n" + found.map(\.row).joined(separator: "\n")
+}
 
 struct Failure: Error {
     let message: String
@@ -55,11 +117,16 @@ func format(_ layout: Layout, heading: String) -> String {
     return lines.joined(separator: "\n")
 }
 
+func noLayout(_ name: String, in names: [String]) -> Failure {
+    let hint = Suggestion.closest(to: name, in: names).map { " Did you mean \($0)?" } ?? ""
+    return Failure(message: "No saved layout \"\(name)\".\(hint)")
+}
+
 func load(_ name: String, with layouts: DockLayouts) throws {
     let result: SwitchResult
     do {
         result = try layouts.load(name)
-    } catch DockLayoutError.notFound {
+    } catch DockLayoutError.notFound where Suggestion.closest(to: name, in: layouts.names()) == nil {
         throw Failure(message: "No saved layout \"\(name)\". Arrange the Dock, then run: docklayout save \(name)")
     }
     switch result {
@@ -73,9 +140,10 @@ func interactive(_ layouts: DockLayouts) throws {
     guard !names.isEmpty else {
         throw Failure(message: "No Dock layouts saved. Arrange the Dock, then run: docklayout save Work")
     }
-    print("Dock layouts")
+    let active = Set(layouts.activeNames())
+    print("Dock layouts (* matches the Dock now)")
     for (index, name) in names.enumerated() {
-        print("  \(index + 1). \(name)")
+        print("\(active.contains(name) ? "*" : " ") \(index + 1). \(name)")
     }
     print("Load (number or name, q to quit): ", terminator: "")
     guard let line = readLine() else {
@@ -92,7 +160,7 @@ func interactive(_ layouts: DockLayouts) throws {
         return
     }
     guard let match = names.first(where: { $0.lowercased() == choice.lowercased() }) else {
-        throw Failure(message: "No saved layout \"\(choice)\".")
+        throw noLayout(choice, in: names)
     }
     try load(match, with: layouts)
 }
@@ -228,6 +296,34 @@ func sync(bringingBack name: String? = nil, with layouts: DockLayouts) throws {
     }
 }
 
+func printSyncStatus(with layouts: DockLayouts) throws {
+    let sync = LayoutSync(layouts: layouts)
+    guard let repository = try sync.configuredRepository() else { throw SyncError.notSetUp }
+    print("Repository: \(repository)")
+    if let date = sync.lastSynced() {
+        print("Last synced: \(DateFormatter.localizedString(from: date, dateStyle: .medium, timeStyle: .short))")
+    } else {
+        print("Not synced yet on this Mac.")
+    }
+}
+
+func printNames(_ layouts: DockLayouts) {
+    let names = layouts.names()
+    guard !names.isEmpty else {
+        print("No Dock layouts saved.")
+        return
+    }
+    // Marks are for people. Scripts and the shell completion read bare names.
+    guard isatty(STDOUT_FILENO) != 0 else {
+        print(names.joined(separator: "\n"))
+        return
+    }
+    let active = Set(layouts.activeNames())
+    for name in names {
+        print("\(active.contains(name) ? "*" : " ") \(name)")
+    }
+}
+
 func run(_ args: [String]) throws -> Int32 {
     let layouts = DockLayouts.system()
 
@@ -247,16 +343,22 @@ func run(_ args: [String]) throws -> Int32 {
         print(usage, terminator: "")
         return 0
     }
+    // No layout name starts with a hyphen, so this can't be one.
+    if args.dropFirst().contains(where: { $0 == "-h" || $0 == "--help" }) {
+        print(try help(for: args))
+        return 0
+    }
 
     switch (args[0], args.count) {
     case ("save", 2):
-        try layouts.save(args[1])
-        print("Saved Dock layout: \(args[1])")
+        switch try layouts.save(args[1]) {
+        case .saved: print("Saved Dock layout: \(args[1])")
+        case .replaced: print("Replaced Dock layout: \(args[1]). The old version is in the Trash.")
+        }
     case ("load", 2):
         try load(args[1], with: layouts)
     case ("list", 1):
-        let names = layouts.names()
-        print(names.isEmpty ? "No Dock layouts saved." : names.joined(separator: "\n"))
+        printNames(layouts)
     case ("active", 1):
         for name in layouts.activeNames() {
             print(name)
@@ -282,6 +384,8 @@ func run(_ args: [String]) throws -> Int32 {
         print("The Dock is running.")
     case ("sync", 1):
         try sync(with: layouts)
+    case ("sync", 2) where args[1] == "status":
+        try printSyncStatus(with: layouts)
     case ("sync", 2) where args[1] == "off":
         try LayoutSync(layouts: layouts).turnOff()
         print("Sync is off. Your layouts are still here, and on GitHub.")
@@ -292,8 +396,7 @@ func run(_ args: [String]) throws -> Int32 {
     case ("raycast", 1):
         print(try refreshRaycast(layouts.names()).path)
     default:
-        printError(usage)
-        return 1
+        throw misuse(args)
     }
     return 0
 }
@@ -302,6 +405,9 @@ do {
     exit(try run(Array(CommandLine.arguments.dropFirst())))
 } catch let failure as Failure {
     printError(failure.message)
+    exit(1)
+} catch DockLayoutError.notFound(let name) {
+    printError(noLayout(name, in: DockLayouts.system().names()).message)
     exit(1)
 } catch {
     printError(error.localizedDescription)

@@ -5,11 +5,11 @@ Upgrading from Dock Layout
    folder’s Applications folder, if you have one. Move the old app to the
    Trash and leave it there until you have confirmed RubberDock opens.
 3. Drag RubberDock.app onto Applications in this disk image. Open RubberDock
-   from Applications and check Start at Login in its menu.
+   from Applications and check Settings → Start at Login in its menu.
 
 Your layouts, backups and sync settings stay in ~/.config/docklayout.
 If you already linked the docklayout command, RubberDock follows the moved
-app. To set up the command for the first time, choose Install Command
+app. To set up the command for the first time, choose Settings → Command
 Line Tool… in its menu.
 
 
@@ -20,10 +20,10 @@ Dock Layout からの移行
    （ある場合）を確認します。古い Dock Layout.app をゴミ箱に移動し、
    RubberDock が開くことを確認するまでゴミ箱を空にしないでください。
 3. このディスクイメージの RubberDock.app を「アプリケーション」にドラッグします。
-   「アプリケーション」から RubberDock を開き、メニューの「ログイン時に起動」
-   の設定を確認します。
+   「アプリケーション」から RubberDock を開き、メニューの「設定」→
+   「ログイン時に起動」を確認します。
 
 保存済みレイアウト、バックアップ、同期設定は ~/.config/docklayout に残ります。
 既に設定済みの docklayout コマンドは、新しいアプリを参照するようになります。
-初めて設定する場合は、メニューの「コマンドラインツールをインストール…」を
+初めて設定する場合は、メニューの「設定」→「コマンドラインツール…」を
 選択してください。

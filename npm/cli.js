@@ -440,8 +440,8 @@ async function install() {
   attempt("copy the tab completion", () => copyCompletion(app));
   attempt("open the app, so open it yourself", () => run("open", [app]));
 
-  console.log(`RubberDock ${release.version} is installed in ${dir}. Look for the dock icon in the menu bar.`);
-  console.log("Click it to switch, or to save the Dock you have now.");
+  console.log(`Installed ${app} (${release.version}). Look for three tiles on a shelf in the menu bar.`);
+  console.log("Click them to switch, or to save the Dock you have now.");
   console.log("");
   console.log("Terminal:");
   console.log("  docklayout save Work");

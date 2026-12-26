@@ -177,7 +177,8 @@ fi
 rmdir "$LEGACY" 2>/dev/null || true
 
 if [[ "${1:-}" == "--purge" ]]; then
-  rm -rf "${HOME}/.config/docklayout/layouts" "${HOME}/.config/docklayout/backups" "${HOME}/.config/docklayout/sync.json"
+  rm -rf "${HOME}/.config/docklayout/layouts" "${HOME}/.config/docklayout/backups" "${HOME}/.config/docklayout/sync.json" \
+    "${HOME}/.config/docklayout/last-sync"
   echo "Removed RubberDock, saved layouts, backups, and sync settings."
   exit 0
 fi

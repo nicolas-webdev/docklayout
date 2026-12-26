@@ -161,6 +161,11 @@ function assertUntouched(f, interruptedDownload = false) {
   }
 }
 
+function assertInstalledMessage(result, app, version) {
+  const message = `Installed ${app} (${version}). Look for three tiles on a shelf in the menu bar.`;
+  assert.ok(result.stdout.split("\n").includes(message), result.stdout);
+}
+
 function assertOldAppKept(f, result) {
   assert.notEqual(result.status, 0);
   assert.ok(exists(f.app), "the installed app is gone");
@@ -173,6 +178,7 @@ test("fresh install", (t) => {
   const f = fixture(t);
   const result = f.install("0.3.0");
   assert.equal(result.status, 0, result.stderr);
+  assertInstalledMessage(result, f.app, "0.3.0");
   assert.equal(f.version(), "0.3.0");
   assert.equal(fs.readlinkSync(f.link), path.join(f.app, "Contents", "Helpers", "docklayout"));
   assert.ok(exists(f.completion));
@@ -488,6 +494,7 @@ test("0.5.0 migrates to RubberDock with the same data and no old bundle", (t) =>
   seedRelease(f);
   const result = f.install("0.5.1", { FIXTURE_RUNNING: "quit" }, { renamed: true });
   assert.equal(result.status, 0, result.stderr);
+  assertInstalledMessage(result, f.rubberDock, "0.5.1");
   assertRenamed(f, "0.5.1");
   assert.equal(fs.readFileSync(path.join(f.applications, "notes.txt"), "utf8"), "keep these notes");
   assert.ok(fs.readFileSync(f.log, "utf8").includes(`${bundleId} ${f.app}\n`));
@@ -503,6 +510,7 @@ test("migration stays in the previous user Applications folder", (t) => {
   const result = f.install("0.5.1", {}, { renamed: true });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(exists(path.join(dir, "Dock Layout.app")), false);
+  assertInstalledMessage(result, path.join(dir, "RubberDock.app"), "0.5.1");
   assertRenamed(f, "0.5.1", path.join(dir, "RubberDock.app"));
 });
 

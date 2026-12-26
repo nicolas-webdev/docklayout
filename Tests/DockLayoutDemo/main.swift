@@ -40,6 +40,10 @@ dock.layout = full
 NSApplication.shared.setActivationPolicy(.accessory)
 let delegate = AppDelegate(layouts: DockLayouts(store: store, dock: dock))
 delegate.inform = { title, body in print("error: \(title): \(body)"); exit(1) }
+// The runner's own state must not add rows: the key presses below count them.
+delegate.isTemporaryLocation = { false }
+delegate.dockIsRunning = { true }
+delegate.defaults = UserDefaults(suiteName: "com.nicolaswebdev.docklayout.demo-\(getpid())")!
 let menu = NSMenu()
 menu.autoenablesItems = false
 menu.delegate = delegate
@@ -47,20 +51,20 @@ menu.delegate = delegate
 let size = NSSize(width: 720, height: 500)
 let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
 window.level = .floating
-window.backgroundColor = NSColor(srgbRed: 0.16, green: 0.32, blue: 0.36, alpha: 1)
+window.backgroundColor = NSColor(srgbRed: 0x32 / 255, green: 0x4B / 255, blue: 0xC8 / 255, alpha: 1)
 window.center()
 let root = window.contentView!
 
-let caption = NSTextField(labelWithString: "Demo build: made-up layouts and an in-memory Dock")
+let caption = NSTextField(labelWithString: "RubberDock demo: made-up layouts, drawn Dock")
 caption.font = .systemFont(ofSize: 13)
 caption.textColor = .white
-caption.frame = NSRect(x: 24, y: size.height - 41, width: 500, height: 18)
+caption.frame = NSRect(x: 24, y: size.height - 41, width: 340, height: 18)
 root.addSubview(caption)
 
 let active = NSTextField(labelWithString: "")
 active.font = .systemFont(ofSize: 40, weight: .semibold)
 active.textColor = .white
-active.frame = NSRect(x: 22, y: size.height - 100, width: 400, height: 50)
+active.frame = NSRect(x: 22, y: size.height - 100, width: 340, height: 50)
 root.addSubview(active)
 
 final class Opener: NSObject {
@@ -72,7 +76,7 @@ let opener = Opener()
 let button = NSButton(image: StatusIcon.make(), target: opener, action: #selector(Opener.open))
 button.isBordered = false
 button.contentTintColor = .white
-button.frame = NSRect(x: 440, y: size.height - 46, width: 28, height: 28)
+button.frame = NSRect(x: 380, y: size.height - 46, width: 28, height: 28)
 root.addSubview(button)
 
 let shelf = NSStackView()
@@ -187,8 +191,10 @@ func expectActive(_ name: String) -> () -> Void {
     }
 }
 
+// Three layouts, then Save Current Dock… and Undo Last Switch. Update Work with
+// Current Dock… stays hidden while the Dock matches a layout.
 let steps: [(TimeInterval, () -> Void)] = [
-    (2.5, open), (1.4, down), (0.7, down), (1.0, enter), (0.8, expectActive("Focus")),
+    (1.0, open), (1.4, down), (0.7, down), (1.0, enter), (0.8, expectActive("Focus")),
     (2.4, open), (1.2, down), (0.4, down), (0.4, down), (0.4, down), (0.4, down), (1.1, enter), (0.8, expectActive("Full")),
     (2.0, open), (2.4, escape), (1.0, { MainActor.assumeIsolated { recorder.finish() } }),
 ]

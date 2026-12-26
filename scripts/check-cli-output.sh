@@ -56,6 +56,14 @@ step list
 step raycast
 ls "$scratch/raycast"
 step nonsense
+step laod Work
+step sync stauts
+step sync status
+step save
+step duplicate Work
+step save --help
+step sync --help
+step sync get --help
 
 exec >&3
 diff -u "$golden" "$scratch/actual" && echo "CLI output matches the golden."
