@@ -29,7 +29,7 @@ Already have **Dock Layout**? Read [Upgrading from Dock Layout](#upgrade) first.
 
 ### If macOS blocks it
 
-The v0.5.0 app is ad-hoc signed and not notarized by Apple, so macOS blocks a copy downloaded in a browser the first time. It appears as **Dock Layout**.
+The app is ad-hoc signed and not notarized by Apple, so macOS blocks a copy downloaded in a browser or by **Check for Updates…** the first time. In v0.5.0 it appears as **Dock Layout**.
 
 1. Open the app once, then close the message.
 2. Go to **System Settings → Privacy & Security** and scroll down to **Security**.

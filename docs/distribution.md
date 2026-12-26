@@ -2,6 +2,8 @@
 
 CI produces an ad-hoc development image. The publishable image requires an Apple Developer ID Application signature, hardened runtime on the app and bundled CLI, and an Apple notarization ticket stapled to the signed disk image. See [Apple's packaging guide](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution) and [notarization workflow](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow).
 
+**Exception for v0.6.0:** no Developer ID identity was available, so v0.6.0 ships the ad-hoc image that CI built from the tagged commit. It fails the `--distribution` check below by design, and the README and changelog say that macOS blocks the first open. Later releases follow this guide.
+
 ## Build a release candidate
 
 Use the intended release commit in a clean checkout. The version in `Sources/DockLayoutCore/Version.swift` and `package.json` must match the release tag. Keep the asset name `DockLayout-<version>.dmg` for existing updaters. The mounted volume and app are named RubberDock.
