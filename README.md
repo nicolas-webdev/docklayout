@@ -17,7 +17,7 @@ RubberDock is a menu bar app. Arrange your Dock, save it under a name, and switc
 
 <img src="docs/demo.gif" width="720" alt="The Dock holds ten apps and a folder. Choosing Focus in the menu leaves three apps. Choosing Undo Last Switch brings all ten and the folder back.">
 
-*Full, then Focus, then Undo, in 20 seconds. This is the app's own menu and switching code in a demo build: the layouts are made up, and the Dock is a drawing of one held in memory. On your Mac the real Dock changes, and disappears for a moment while it restarts.*
+*Full, then Focus, then Undo, in 15 seconds. This is the app's own menu and switching code in a demo build: the layouts are made up, and the Dock is a drawing of one held in memory. On your Mac the real Dock changes, and disappears for a moment while it restarts.*
 
 ## Install
 
@@ -50,7 +50,7 @@ This downloads the latest release, checks it, replaces the previous app, opens t
 <details>
 <summary><strong>Upgrading from Dock Layout, and installer details</strong></summary>
 
-Your layouts, backups, and private sync settings are stored in `~/.config/docklayout` and carry over. Upgrade in either of these ways once a RubberDock release is available.
+Your layouts, backups, and private sync settings are stored in `~/.config/docklayout` and carry over. Upgrade in either of these ways. RubberDock starts with v0.6.0.
 
 **With the disk image**
 
@@ -81,7 +81,7 @@ Changed your mind? Choose **Undo Last Switch**. RubberDock leaves icon size, aut
 
 ## Menu
 
-This describes the current source. v0.5.0 has an earlier menu, with most of these commands in one longer list.
+This is the menu from v0.6.0 on. v0.5.0 has an earlier one, with most of these commands in one longer list.
 
 **Your layouts** come first. Click one to switch.
 
@@ -141,7 +141,7 @@ Run `docklayout` with no arguments to pick from a numbered list.
 
 Names are letters, numbers, `.`, `_`, and `-`, up to 64 characters. Saving under a name you already use replaces that layout and moves the old version to the Trash.
 
-This describes the current source. In v0.5.0, deleting or replacing a layout is **permanent**, and `sync status`, the `*` in `list`, and `--help` after a command don't exist yet.
+This describes v0.6.0 and later. In v0.5.0, deleting or replacing a layout is **permanent**, and `sync status`, the `*` in `list`, and `--help` after a command don't exist yet.
 
 Every switch keeps a backup of the Dock you had a moment earlier. `docklayout undo` puts that back. The ten most recent backups stay in `~/.config/docklayout/backups`. Loading the layout the Dock already has does nothing: no backup, no restart.
 

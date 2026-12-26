@@ -1,8 +1,8 @@
 $ docklayout --version
-0.5.0
+0.6.0
 exit 0
 $ docklayout help
-docklayout 0.5.0
+docklayout 0.6.0
 
 Switch:
   docklayout                 Pick a layout and switch to it
@@ -37,7 +37,7 @@ For one command, run: docklayout <command> --help
 Layouts are stored in ~/.config/docklayout/layouts.
 exit 0
 $ docklayout 
-docklayout 0.5.0
+docklayout 0.6.0
 
 Switch:
   docklayout                 Pick a layout and switch to it
