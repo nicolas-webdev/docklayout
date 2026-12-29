@@ -195,7 +195,10 @@ func snapshot(_ alert: NSAlert, _ name: String) {
         }
         view.layoutSubtreeIfNeeded()
         view.cacheDisplay(in: view.bounds, to: drawn)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        // Let AppKit apply pending field-editor selections before capturing the dialog.
+        var drained = false
+        RunLoop.main.perform { drained = true }
+        waitFor { !drained }
         view.cacheDisplay(in: view.bounds, to: drawn)
         let image = NSImage(size: view.bounds.size)
         image.lockFocus()
@@ -358,10 +361,10 @@ let long = PreviewAlert(name: "Long", preview: LayoutPreview(["persistent-apps":
 long.alert.layout()
 let visible = long.table.enclosingScrollView?.frame.height ?? 0
 expect(visible <= 290 && long.table.frame.height > visible, "a long layout scrolls instead of growing the dialog")
-RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+long.table.layoutSubtreeIfNeeded()
 expect(long.table.visibleRect.minY == 0, "and opens at the top")
 long.table.scrollRowToVisible(40)
-RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+waitFor { !long.table.rows(in: long.table.visibleRect).contains(40) }
 expect(long.table.rows(in: long.table.visibleRect).contains(40), "and can scroll to the last app")
 long.table.scrollRowToVisible(0)
 snapshot(long.alert, "preview-long")
@@ -416,7 +419,11 @@ expect(manager.lastSignal == "Renamed to compact", "and signals it")
 
 manager.askName = { prompt in
     type("Travel", into: prompt)
-    try? shelf.store.write(full, as: "Travel")
+    do {
+        try shelf.store.write(full, as: "Travel")
+    } catch {
+        expect(false, "the fixture can take the proposed name before the rename")
+    }
     return prompt.name
 }
 expect(informed.isEmpty, "nothing has gone wrong so far")
@@ -659,7 +666,11 @@ expect(L10n.updating(LayoutDifference(from: two, to: swapped)).hasPrefix("The it
        "a new order alone is described as that")
 
 // What the restore dialog says about a backup.
-let someBackups = layouts.backups()
+// Pin the dialog dates, including two backups made within the same second.
+let someBackups = layouts.backups().enumerated().map { index, backup in
+    let seconds = index < 2 ? 0 : -60 * index
+    return Backup(url: backup.url, date: Date(timeIntervalSinceReferenceDate: Double(seconds)))
+}
 let (matching, _) = Dialogs.backupChooser(someBackups) { _ in BackupSummary(matches: ["Work"], preview: LayoutPreview(full)) }
 expect((matching.accessoryView as? BackupChooser)?.summary.stringValue ==
        "Matches Work. 6 apps, 1 folder: Mail, Calendar, Notes, …" && matching.buttons[0].isEnabled,
@@ -1303,14 +1314,14 @@ expect(groupRows.filter { $0.title == "グループなし" }.count == 2 &&
        groupRows.filter { $0.state == .on }.map { ($0.representedObject as? GroupMove)?.group } == [groupName] &&
        groupRows.filter { ($0.representedObject as? GroupMove)?.group == nil }.count == 1,
        "Move to Group preserves group identity even when a saved group matches the Ungrouped label")
-let (backupAlert, backupPopup) = Dialogs.backupChooser(layouts.backups()) {
+let (backupAlert, backupPopup) = Dialogs.backupChooser(someBackups) {
     layouts.summary(of: $0, fallbackLabel: L10n.previewLabel)
 }
 expect(backupAlert.buttons.map(\.title) == ["復元", "キャンセル"] &&
        backupPopup.accessibilityLabel() == "以前の Dock、新しい順" &&
-       backupPopup.itemTitles == Backup.titles(for: layouts.backups(), locale: Locale(identifier: "ja")) &&
-       backupPopup.itemTitles != Backup.titles(for: layouts.backups(), locale: Locale(identifier: "en")) &&
-       backupPopup.selectedItem?.representedObject as? Backup == layouts.backups().first,
+       backupPopup.itemTitles == Backup.titles(for: someBackups, locale: Locale(identifier: "ja")) &&
+       backupPopup.itemTitles != Backup.titles(for: someBackups, locale: Locale(identifier: "en")) &&
+       backupPopup.selectedItem?.representedObject as? Backup == someBackups.first,
        "Japanese Restore formats dates and retains backup identity")
 expect((backupAlert.accessoryView as? BackupChooser)?.summary.stringValue.hasPrefix("アプリ 1 個：") == true,
        "and describes the chosen Dock")

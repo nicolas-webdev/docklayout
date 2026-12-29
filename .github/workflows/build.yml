@@ -19,14 +19,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Test
-        run: |
-          swift run DockLayoutChecks
-          scripts/check-sync.sh
-
-      - name: CLI output matches the golden
-        run: zsh scripts/check-cli-output.sh
-
       - name: Versions match
         run: |
           swift_version="$(sed -n 's/.*current = "\(.*\)".*/\1/p' Sources/DockLayoutCore/Version.swift)"
@@ -35,6 +27,12 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             [[ "v$swift_version" == "$GITHUB_REF_NAME" ]] || { echo "Tag $GITHUB_REF_NAME vs version $swift_version"; exit 1; }
           fi
+
+      - name: Core checks
+        run: swift run DockLayoutChecks
+
+      - name: CLI output matches the golden
+        run: zsh scripts/check-cli-output.sh
 
       - name: Build app
         run: scripts/build-app.sh
@@ -66,6 +64,7 @@ jobs:
           test ! -e "$DOCKLAYOUT_DIR/layouts/$layout.plist"
           test -f "$HOME/.Trash/$layout.plist"
           unset DOCKLAYOUT_DIR
+          # Run all sync scenarios once, against the CLI that ships in the app.
           scripts/check-sync.sh "dist/RubberDock.app/Contents/Helpers/docklayout"
 
       - name: Make DMG
