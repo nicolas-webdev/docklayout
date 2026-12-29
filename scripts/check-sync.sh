@@ -14,4 +14,4 @@ else
   swift build --product docklayout
   cli="$(swift build --show-bin-path)/docklayout"
 fi
-DOCKLAYOUT_CLI="$cli" node --test Tests/sync/sync.test.js
+DOCKLAYOUT_CLI="$cli" node --test Tests/sync/*.test.js

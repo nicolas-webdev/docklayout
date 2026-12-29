@@ -20,10 +20,10 @@ else
   cp -R Sources/DockLayoutApp/Resources/*.lproj "$APP/Contents/Resources/"
 fi
 
-swiftc -parse-as-library -emit-library -static -emit-module -module-name DockLayoutCore \
+swiftc -whole-module-optimization -parse-as-library -emit-library -static -emit-module -module-name DockLayoutCore \
   -emit-module-path "$WORK/DockLayoutCore.swiftmodule" -o "$WORK/libDockLayoutCore.a" \
   Sources/DockLayoutCore/*.swift
-swiftc -module-name DockLayoutAppChecks -I "$WORK" -L "$WORK" -lDockLayoutCore -o "$WORK/checks" \
+swiftc -whole-module-optimization -module-name DockLayoutAppChecks -I "$WORK" -L "$WORK" -lDockLayoutCore -o "$WORK/checks" \
   Sources/DockLayoutApp/[A-Z]*.swift Tests/DockLayoutAppChecks/main.swift
 DOCKLAYOUT_FIXTURE_NODE="$(command -v node)" "$WORK/checks" "$APP"
 
