@@ -1,0 +1,51 @@
+# Checks the download page on every change to it. Publishing it is a separate run by hand:
+#   gh workflow run site.yml --ref main
+# and needs Settings → Pages → Source set to GitHub Actions once.
+name: Download page
+
+on:
+  pull_request:
+    paths: ["site/**", "docs/brand/**", "Tests/site/**", "scripts/build-site.sh", ".github/workflows/site.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: scripts/build-site.sh
+      - name: Use the page in Chrome
+        run: |
+          test -x /usr/bin/google-chrome
+          SCREENSHOTS="$RUNNER_TEMP/page" node --test Tests/site/site.test.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: download-page-screenshots
+          path: ${{ runner.temp }}/page
+          if-no-files-found: warn
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          path: dist/site
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RubberDock: save and switch your Mac’s Dock</title>
+<meta name="description" content="A free menu bar app that saves your macOS Dock under a name and puts that exact row of apps, folders and spacers back when you choose it.">
+<meta name="theme-color" content="#2f49c9">
+<link rel="canonical" href="https://nicolas-webdev.github.io/docklayout/">
+<link rel="alternate" hreflang="en" href="https://nicolas-webdev.github.io/docklayout/">
+<link rel="alternate" hreflang="ja" href="https://nicolas-webdev.github.io/docklayout/ja/">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="avatar.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="RubberDock">
+<meta property="og:description" content="A free menu bar app that saves your macOS Dock under a name and puts that exact row of apps, folders and spacers back when you choose it.">
+<meta property="og:url" content="https://nicolas-webdev.github.io/docklayout/">
+<meta property="og:image" content="https://nicolas-webdev.github.io/docklayout/share.png">
+<meta property="og:image:alt" content="RubberDock. Save and switch your macOS Dock layouts.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="band sky">
+  <nav>
+    <a class="home" href="./"><img src="lockup-dark.svg" width="296" height="54" alt="RubberDock"></a>
+    <a href="ja/" lang="ja">日本語</a>
+    <a href="https://github.com/nicolas-webdev/docklayout">GitHub</a>
+  </nav>
+  <div class="opening">
+    <div>
+      <h1>Save your Dock. Switch it. Switch it back.</h1>
+      <p>Arrange your Dock, save it under a name, and pick it from the menu bar whenever you want that exact row again. Undo puts back the Dock you had before.</p>
+      <div class="get">
+        <a class="button" href="https://github.com/nicolas-webdev/docklayout/releases/latest">Download RubberDock</a>
+        <small>macOS 13 or newer, Apple silicon and Intel.<br>Free, MIT license.</small>
+      </div>
+    </div>
+    <div class="menu" id="menu" role="region" aria-label="The RubberDock menu, to try"></div>
+  </div>
+</header>
+
+<div class="pool">
+  <svg class="ripple" viewBox="0 0 1200 170" fill="none" aria-hidden="true"><ellipse cx="600" cy="92" rx="330" ry="62" fill="#1a36ab" stroke="#879df1" stroke-width="1.6"/><path d="M322 104c40 30 150 46 278 46 96 0 196-10 252-30M90 70c60 12 120 14 170 8M960 74c50 8 106 6 150-6M40 140c60 10 120 8 160-2M1010 138c50 8 110 6 150-4" stroke="#bacafb" stroke-width="2" stroke-linecap="round" opacity=".7"/></svg>
+  <img class="duck" src="mark.svg" width="332" height="246" alt="A yellow rubber duck floating behind a Dock">
+  <div class="raft"><ul class="dock" id="dock" aria-label="A drawn Dock"></ul></div>
+  <svg class="front" viewBox="0 0 1200 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 16c100-20 200-20 300 0s200 20 300 0 200-20 300 0 200 20 300 0v24H0z" fill="#ffd32a"/></svg>
+</div>
+<p id="said" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></p>
+
+<main>
+<section class="band vinyl">
+  <h2>A layout is the row, exactly as it was</h2>
+  <div class="strip" id="strip" aria-hidden="true"></div>
+  <div class="parts">
+    <div><h3>The app side, in order</h3><p>Spacers too. RubberDock stores each tile as macOS wrote it and doesn’t rebuild the row from a list of names.</p></div>
+    <div><h3>Folders and stacks</h3><p>Everything right of the line.</p></div>
+  </div>
+  <div class="untouched"><p><b>Left as you set them</b><br>Icon size, autohide, magnification and hot corners.</p><p>The Dock disappears for a moment while it restarts.</p></div>
+</section>
+
+<section class="band deep two">
+  <div>
+    <h2>Ten Docks back</h2>
+    <p>Every switch first backs up the Dock you have. <strong>Undo Last Switch</strong> returns to it, and <strong>Restore Previous Dock…</strong> lists the last ten with what each one holds.</p>
+    <p>Deleted and replaced layouts go to the Trash, not away.</p>
+    <ul class="pile" id="pile" aria-hidden="true"></ul>
+  </div>
+  <div>
+    <h2>Two Macs, if you want</h2>
+    <p>Sync is off until you set it up. It keeps your layouts in a private GitHub repository of yours, through GitHub’s own <code>gh</code> command, and runs only when you choose <strong>Sync Now</strong>.</p>
+    <p>Layouts contain file paths with your user name in them. <a href="https://github.com/nicolas-webdev/docklayout#sync-between-macs">Read what leaves your Mac first.</a></p>
+    <div class="macs" aria-hidden="true"><svg viewBox="0 0 520 190" fill="none" stroke="#cdd8ff" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M20 150h170l12 18H8zM34 54h142v96H34z" fill="#1a36ab"/><path d="M330 150h170l12 18H318zM344 54h142v96H344z" fill="#1a36ab"/><rect x="62" y="124" width="86" height="17" rx="8" fill="#7f97f5" stroke="none"/><rect x="372" y="124" width="86" height="17" rx="8" fill="#7f97f5" stroke="none"/><path d="M196 92h34m-10-9 10 9-10 9M324 92h-34m10-9-10 9 10 9" stroke="#ffd32a"/><path d="M240 82c0-7 5-10 10-10h8l7 7h9c5 0 8 3 8 8v22c0 5-3 8-8 8h-26c-5 0-8-3-8-8z" fill="#ffd32a" stroke="#45220b"/><path d="M254 101v-4a7 7 0 0 1 14 0v4m-17 0h20v10h-20z" stroke="#45220b" stroke-width="3"/></svg></div>
+  </div>
+</section>
+
+<section class="band foam two" id="install">
+  <div>
+    <h2>Install it</h2>
+    <ol class="steps"><li>Open the disk image you downloaded.</li><li>Drag <strong>RubberDock</strong> onto Applications and open it from there.</li><li>Look for three tiles on a shelf in the menu bar, and choose <strong>Save Current Dock…</strong></li></ol>
+    <a class="button" href="https://github.com/nicolas-webdev/docklayout/releases/latest">Download RubberDock</a>
+    <details>
+      <summary>macOS says it can’t check the app</summary>
+      <p>That is v0.6.0 or earlier, which Apple hasn’t notarized. Open the app once and close the message. Then go to System Settings → Privacy &amp; Security, scroll to Security and click <strong>Open Anyway</strong>.</p>
+    </details>
+    <details>
+      <summary>You have Dock Layout</summary>
+      <p>That was RubberDock’s name up to v0.5.0. Quit it and move it to the Trash before you drag the new app in. Your layouts stay. <a href="https://github.com/nicolas-webdev/docklayout#upgrade">All the steps</a></p>
+    </details>
+  </div>
+  <div>
+    <h2>Or stay in the terminal</h2>
+    <p>With Node 18 or newer, this installs the app and links the <code>docklayout</code> command. Run it again to update.</p>
+    <div class="line"><code>npx github:nicolas-webdev/docklayout</code><button type="button" hidden data-copy="npx github:nicolas-webdev/docklayout"></button></div>
+    <pre class="shell" tabindex="0"><b>docklayout save Work</b>
+<b>docklayout load Focus</b>
+<b>docklayout undo</b></pre>
+    <p><code>docklayout raycast</code> writes a Raycast script command for each saved layout.</p>
+  </div>
+</section>
+</main>
+
+<footer class="band">
+  <img src="mark.svg" width="332" height="246" alt="">
+  <p>RubberDock sends nothing by itself. It goes online when you check for updates or sync.</p>
+  <a href="https://github.com/nicolas-webdev/docklayout">Source code</a>
+  <a href="https://github.com/nicolas-webdev/docklayout/issues">Report a problem</a>
+</footer>
+<script src="dock.js"></script>
+</body>
+</html>
