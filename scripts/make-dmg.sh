@@ -2,9 +2,9 @@
 # Packs "dist/RubberDock.app" into dist/DockLayout-<version>.dmg.
 # Run scripts/build-app.sh first.
 #
-# NOTARY_PROFILE=<keychain profile>   also notarize and staple (needs a Developer ID
-#                                     signed build; create the profile once with
-#                                     `xcrun notarytool store-credentials`)
+# An app signed with a Developer ID is also notarized and stapled, then put in a signed,
+# notarized and stapled disk image. That needs APPLE_SIGNING_IDENTITY and a notary
+# account. See scripts/build-app.sh and scripts/notarize.sh.
 set -euo pipefail
 
 ROOT="${0:A:h:h}"
@@ -16,27 +16,28 @@ OUTPUT="$ROOT/dist/DockLayout-$VERSION.dmg"
 DMG="$ROOT/.build/dmg-output/${OUTPUT:t}"
 STAGE="$ROOT/.build/dmg"
 
+SIGN_IDENTITY="${APPLE_SIGNING_IDENTITY:--}"
+if [[ "$SIGN_IDENTITY" != "-" ]]; then
+  "$ROOT/scripts/check-developer-id.sh" "$APP"
+  "$ROOT/scripts/check-developer-id.sh" "$APP/Contents/Helpers/docklayout"
+  # Before packing, so the copy in Applications carries its own ticket and opens offline.
+  "$ROOT/scripts/notarize.sh" "$APP"
+fi
+
 rm -rf "$STAGE" "$DMG"
 mkdir -p "$STAGE" "${DMG:h}"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
 cp "$ROOT/Resources/Start-here.txt" "$STAGE/Start here・はじめに.txt"
 cp "$ROOT/Resources/Upgrade-from-Dock-Layout.txt" "$STAGE/Upgrade from Dock Layout・旧版からの移行.txt"
-if [[ -n "${NOTARY_PROFILE:-}" ]]; then
-  : "${SIGN_IDENTITY:?Use the same Developer ID Application identity as build-app.sh}"
-  "$ROOT/scripts/check-developer-id.sh" "$APP"
-  "$ROOT/scripts/check-developer-id.sh" "$APP/Contents/Helpers/docklayout"
-fi
 hdiutil create -volname RubberDock -srcfolder "$STAGE" -format UDZO -ov "$DMG" >/dev/null
 
-if [[ -n "${NOTARY_PROFILE:-}" ]]; then
-  codesign --sign "$SIGN_IDENTITY" --timestamp "$DMG"
+if [[ "$SIGN_IDENTITY" != "-" ]]; then
+  sign_args=(--sign "$SIGN_IDENTITY" --timestamp)
+  [[ -n "${APPLE_KEYCHAIN:-}" ]] && sign_args+=(--keychain "$APPLE_KEYCHAIN")
+  codesign "${sign_args[@]}" "$DMG"
   "$ROOT/scripts/check-developer-id.sh" "$DMG"
-  report="$(xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait --output-format json)"
-  print -r -- "$report"
-  [[ "$(print -r -- "$report" | plutil -extract status raw -o - -)" == Accepted ]] \
-    || { echo "Apple's notary service did not accept the disk image." >&2; exit 1; }
-  xcrun stapler staple "$DMG"
+  "$ROOT/scripts/notarize.sh" "$DMG"
   "$ROOT/scripts/check-dmg.sh" --distribution "$DMG"
 fi
 

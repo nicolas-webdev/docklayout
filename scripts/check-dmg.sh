@@ -51,8 +51,9 @@ if [[ "$mode" == --distribution ]]; then
     done
   done
   xcrun stapler validate "$dmg"
-  spctl --assess --type open --context context:primary-signature --verbose=4 "$dmg"
-  spctl --assess --type execute --verbose=4 "$app"
+  xcrun stapler validate "$app"
+  "$scripts_dir/check-gatekeeper.sh" "$dmg"
+  "$scripts_dir/check-gatekeeper.sh" "$app"
   shasum -a 256 "$dmg"
 fi
 
