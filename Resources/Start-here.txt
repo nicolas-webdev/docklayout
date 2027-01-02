@@ -11,13 +11,8 @@ first.
 3. Look for three tiles on a shelf in the menu bar. Click them, then choose
    Save Current Dock…
 
-If macOS blocks RubberDock
-
-1. Open RubberDock once, then close the message.
-2. Open System Settings → Privacy & Security and scroll down to Security.
-3. Click Open Anyway next to RubberDock, and confirm.
-
-You only need to do this once for each version you download.
+The first time, macOS asks whether to open an app downloaded from the
+Internet. Click Open.
 
 Help and source code: https://github.com/nicolas-webdev/docklayout
 
@@ -36,13 +31,7 @@ Dock Layout をお使いの方は、先にこのディスクイメージの「�
 3. メニューバーに、棚に 3 つのタイルが並んだアイコンが表示されます。クリックして
    「現在の Dock を保存…」を選びます。
 
-RubberDock がブロックされた場合
-
-1. RubberDock を一度開き、表示されたメッセージを閉じます。
-2. 「システム設定」→「プライバシーとセキュリティ」を開き、「セキュリティ」まで
-   スクロールします。
-3. RubberDock の横にある「このまま開く」をクリックし、確認します。
-
-この操作は、ダウンロードしたバージョンごとに一度だけ必要です。
+初めて開くときは、インターネットからダウンロードしたアプリを開いてもよいか
+macOS が確認します。「開く」をクリックしてください。
 
 ヘルプとソースコード：https://github.com/nicolas-webdev/docklayout

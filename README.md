@@ -29,11 +29,11 @@ Already have **Dock Layout**? Read [Upgrading from Dock Layout](#upgrade) first.
 
 ### If macOS blocks it
 
-The app is ad-hoc signed and not notarized by Apple, so macOS blocks a copy downloaded in a browser or by **Check for Updates…** the first time. In v0.5.0 it appears as **Dock Layout**.
+That happens with v0.6.0 and earlier, which Apple hasn't notarized. Releases from v0.6.1 on are signed and notarized, and open without this.
 
 1. Open the app once, then close the message.
 2. Go to **System Settings → Privacy & Security** and scroll down to **Security**.
-3. Click **Open Anyway** next to the app's name, and confirm.
+3. Click **Open Anyway** next to the app's name, and confirm. In v0.5.0 the name is **Dock Layout**.
 
 ### Or install from the terminal
 
@@ -58,7 +58,7 @@ Your layouts, backups, and private sync settings are stored in `~/.config/dockla
 2. Drag **RubberDock.app** into Applications and open it from there.
 3. Check **Settings → Start at Login**, and choose **Settings → Command Line Tool…** if you need to link the command again.
 
-For the archived v0.5.0 image, the old bundle is named **Dock Layout.app**. Those older artifacts were ad-hoc signed and can be rejected by Gatekeeper.
+For the archived v0.5.0 image, the old bundle is named **Dock Layout.app**. It is ad-hoc signed, so macOS can block it.
 
 The file on GitHub stays `DockLayout-<version>.dmg` so **Check for Updates…** in v0.5.0 can download the new image. Its v0.5.0 prompt still says to replace Dock Layout. Use the migration instructions in the mounted image when the bundle names differ.
 
