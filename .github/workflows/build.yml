@@ -100,6 +100,5 @@ jobs:
       # Last, because it replaces dist/RubberDock.app with one signed by a throwaway certificate.
       - name: Test the signing scripts
         run: |
-          spctl --status
           scripts/check-signing.sh
           scripts/release-notes.sh "$(node -p 'require("./package.json").version')" > /dev/null

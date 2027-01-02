@@ -16,15 +16,6 @@ mounted=true
 expect() {
   [[ "$1" == "$2" ]] || { echo "Expected $2, got $1" >&2; exit 1; }
 }
-# spctl also succeeds while Gatekeeper is off, so the reason counts and not only the exit code.
-gatekeeper() {
-  local verdict
-  verdict="$(spctl --assess --verbose=4 "$@" 2>&1)" || { print -r -- "$verdict" >&2; exit 1; }
-  print -r -- "$verdict"
-  [[ "$verdict" == *"source=Notarized Developer ID"* && "$verdict" != *"override="* ]] \
-    || { echo "Gatekeeper did not accept this as notarized Developer ID software." >&2; exit 1; }
-}
-
 app="$mount/RubberDock.app"
 volume="$(diskutil info -plist "$mount" | plutil -extract VolumeName raw -o - -)"
 expect "$volume" RubberDock
@@ -61,8 +52,8 @@ if [[ "$mode" == --distribution ]]; then
   done
   xcrun stapler validate "$dmg"
   xcrun stapler validate "$app"
-  gatekeeper --type open --context context:primary-signature "$dmg"
-  gatekeeper --type execute "$app"
+  "$scripts_dir/check-gatekeeper.sh" "$dmg"
+  "$scripts_dir/check-gatekeeper.sh" "$app"
   shasum -a 256 "$dmg"
 fi
 

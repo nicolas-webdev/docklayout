@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-die() { echo "FAIL: $*" >&2; [[ ! -f "$work/out" ]] || cat "$work/out" >&2; exit 1; }
+die() { echo "::error::$*"; echo "FAIL: $*" >&2; [[ ! -f "$work/out" ]] || cat "$work/out" >&2; exit 1; }
 # refuses <expected text> <command...>
 refuses() {
   local expected="$1"
@@ -79,6 +79,11 @@ refuses "Developer ID Application signing is required" "$sign" scripts/make-dmg.
 
 [[ "$(security list-keychains -d user)" == "$before" ]] || die "the keychain search list changed"
 echo "ok: the keychain search list is as it was"
+
+# Gatekeeper has to be on here, or the check of a real release would prove nothing.
+# Chrome comes with the runner and is notarized.
+scripts/check-gatekeeper.sh "/Applications/Google Chrome.app" || die "a notarized app did not pass: $(spctl --status 2>&1)"
+refuses "Gatekeeper did not accept" scripts/check-gatekeeper.sh dist/RubberDock.app
 
 mkdir "$work/bin"
 cat > "$work/bin/xcrun" <<'STUB'
