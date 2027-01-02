@@ -1,0 +1,76 @@
+# Builds the signed and notarized disk image of a tag and puts it in a draft release.
+# Start it by hand on the tag. It never publishes: that is a button on the draft.
+# See docs/distribution.md.
+name: Signed draft release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  draft:
+    runs-on: macos-15
+    # Apple usually answers in minutes, but can take hours over a first submission.
+    timeout-minutes: 350
+    environment: release
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the tag
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          [[ "$GITHUB_REF_TYPE" == tag ]] || fail "Choose a version tag, not a branch, under Use workflow from."
+          version="$(node -p 'require("./package.json").version')"
+          [[ "$TAG" == "v$version" ]] || fail "The tag is $TAG, but this commit is version $version."
+          git merge-base --is-ancestor HEAD origin/main || fail "$TAG is not on main."
+          # Lists drafts too. A second draft for one tag is easy to publish by mistake.
+          existing="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')"
+          ! grep -qxF "$TAG" <<< "$existing" || fail "$TAG already has a release or a draft. Delete the draft to build it again."
+          scripts/release-notes.sh "$version" > "$RUNNER_TEMP/notes.md"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "DMG=dist/DockLayout-$version.dmg" >> "$GITHUB_ENV"
+
+      - name: Build, sign and notarize
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY_CONTENT }}
+        run: scripts/with-apple-signing.sh bash -c 'scripts/build-app.sh && scripts/make-dmg.sh'
+
+      - name: Test the signed build
+        run: |
+          scripts/check-app.sh dist/RubberDock.app
+          scripts/check-sync.sh dist/RubberDock.app/Contents/Helpers/docklayout
+          scripts/check-released-updater.sh "$DMG"
+          INSTALLER_DMG="$PWD/$DMG" npm test
+
+      - name: Make the draft
+        run: |
+          gh release create "$TAG" "$DMG" --draft --verify-tag --title "RubberDock $TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          sum="$(shasum -a 256 "$DMG" | cut -d ' ' -f 1)"
+          draft="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.draft and .tag_name == \"$TAG\")")"
+          [[ "$(jq -r '.assets[0].digest' <<< "$draft")" == "sha256:$sum" ]] \
+            || { echo "::error::GitHub's copy of the disk image has another checksum."; exit 1; }
+          {
+            echo "### RubberDock $VERSION is signed, notarized and waiting in a draft"
+            echo
+            echo "[Open the draft]($(jq -r .html_url <<< "$draft")), download the disk image in a browser, try it, then press **Publish release**."
+            echo
+            echo "SHA-256 \`$sum\`"
+          } >> "$GITHUB_STEP_SUMMARY"

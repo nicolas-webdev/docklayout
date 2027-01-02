@@ -4,7 +4,9 @@
 #   scripts/build-app.sh
 #
 # ARCHS="arm64"               build one architecture (default: arm64 x86_64, merged with lipo)
-# SIGN_IDENTITY="Developer ID Application: …"   sign for distribution (default: ad-hoc)
+# APPLE_SIGNING_IDENTITY="Developer ID Application: …"   sign for distribution (default: ad-hoc)
+# APPLE_KEYCHAIN=<file>       keychain that holds the identity (default: the usual search list)
+# scripts/with-apple-signing.sh sets both of these from a certificate.
 set -euo pipefail
 
 ROOT="${0:A:h:h}"
@@ -12,7 +14,7 @@ cd "$ROOT"
 
 VERSION="$(sed -n 's/.*current = "\(.*\)".*/\1/p' Sources/DockLayoutCore/Version.swift)"
 BUILD_NUMBER="${BUILD_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}"
-SIGN_IDENTITY="${SIGN_IDENTITY:--}"
+SIGN_IDENTITY="${APPLE_SIGNING_IDENTITY:--}"
 ARCHS=(${=ARCHS:-arm64 x86_64})
 
 APP="$ROOT/dist/RubberDock.app"
@@ -51,6 +53,7 @@ cp completions/zsh/_docklayout "$APP/Contents/Resources/completions/"
 
 sign_args=(--force --options runtime --sign "$SIGN_IDENTITY")
 [[ "$SIGN_IDENTITY" != "-" ]] && sign_args+=(--timestamp)
+[[ -n "${APPLE_KEYCHAIN:-}" ]] && sign_args+=(--keychain "$APPLE_KEYCHAIN")
 codesign "${sign_args[@]}" "$APP/Contents/Helpers/docklayout"
 codesign "${sign_args[@]}" "$APP"
 codesign --verify --strict "$APP"
