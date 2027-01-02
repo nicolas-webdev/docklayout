@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.1
+
+RubberDock now opens like any other app. It is signed with an Apple Developer ID and notarized by Apple, so macOS no longer sends you to **System Settings → Privacy & Security** the first time. It still asks once whether to open an app downloaded from the Internet.
+
+The app itself works exactly as in 0.6.0. Your layouts, backups, and sync settings carry over.
+
+**When you update**
+- From 0.6.0, drag the new RubberDock over the old one, then check that **Settings → Start at Login** is still on.
+- From Dock Layout (0.5.0 or earlier), follow [Upgrading from Dock Layout](README.md#upgrade).
+
 ## 0.6.0
 
 The app is now named **RubberDock**. It keeps the same bundle identifier, layouts, backups, and sync settings. See [Upgrading from Dock Layout](README.md#upgrade).

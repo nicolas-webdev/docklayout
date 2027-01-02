@@ -1,8 +1,8 @@
 class Docklayout < Formula
   desc "Save and switch macOS Dock layouts"
   homepage "https://github.com/nicolas-webdev/docklayout"
-  url "https://github.com/nicolas-webdev/docklayout/archive/refs/tags/v0.3.0.tar.gz"
-  sha256 "cad6edd00a76594209b236bc9ffe6551fc9cbf16ff276a8484d6b0560b5806e2"
+  url "https://github.com/nicolas-webdev/docklayout/archive/refs/tags/v0.6.0.tar.gz"
+  sha256 "f1d02fdae3cfc99f2cef08fb7df307f64af380fc2f4c2e8eb118e19f28c8d1c9"
   license "MIT"
 
   depends_on xcode: ["16.0", :build]
